@@ -18,7 +18,7 @@ export async function deleteClubAccount(
     const passwordHash = await hashPassword(plainPassword.trim())
 
     const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://swapzeukyuoutvdxkogf.supabase.co'
-    const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+    const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN3YXB6ZXVreXVvdXR2ZHhrb2dmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTExMzM2NDMsImV4cCI6MjEwNjcwOTY0M30.4-Spdga7vzM6kqXMOGbHwBbCp2ivVvYWV7-V7AtIXXk'
 
     const response = await fetch(`${supabaseUrl}/functions/v1/delete-club-account`, {
       method: 'POST',

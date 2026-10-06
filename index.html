@@ -59,6 +59,43 @@
     </svg>
 
     <div id="root"></div>
+    <script>
+      (function() {
+        function showEmergencyError(msg, source) {
+          var root = document.getElementById('root');
+          if (root && root.children.length === 0) {
+            root.innerHTML = `
+              <div style="min-height:100vh;background:#050608;color:#fcfeed;display:flex;align-items:center;justify-content:center;padding:32px 20px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;box-sizing:border-box;">
+                <div style="max-width:580px;width:100%;background:#0b0d13;border:1px solid rgba(248,113,113,0.35);border-radius:8px;padding:40px 32px;box-shadow:0 24px 60px rgba(0,0,0,0.8);text-align:center;">
+                  <div style="display:inline-block;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#f87171;background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.25);padding:4px 12px;border-radius:4px;margin-bottom:16px;font-weight:600;">
+                    PRE-MOUNT BOOTSTRAP EXCEPTION
+                  </div>
+                  <h2 style="font-size:22px;letter-spacing:1px;color:#fcfeed;margin:0 0 12px;text-transform:uppercase;">
+                    ENGINE LOAD INTERRUPTED
+                  </h2>
+                  <p style="font-size:13.5px;color:rgba(252,254,237,0.7);line-height:1.6;margin:0 0 20px;">
+                    A JavaScript module encountered a fatal exception before the application could render.
+                  </p>
+                  <div style="background:rgba(0,0,0,0.6);border:1px solid rgba(255,255,255,0.1);border-left:3px solid #f87171;border-radius:4px;padding:12px 14px;text-align:left;font-family:ui-monospace,monospace;font-size:12.5px;color:#fca5a5;word-break:break-all;margin-bottom:20px;">
+                    ${msg} ${source ? `<br><span style="opacity:0.6;font-size:11px;margin-top:4px;display:block;">${source}</span>` : ''}
+                  </div>
+                  <div style="display:flex;gap:10px;justify-content:center;">
+                    <button onclick="window.location.reload()" style="background:#fcfeed;color:#050608;font-weight:700;border:none;padding:12px 24px;border-radius:4px;cursor:pointer;font-size:12.5px;letter-spacing:1px;text-transform:uppercase;">RELOAD PAGE</button>
+                    <button onclick="window.location.href='/'" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);color:#fcfeed;padding:12px 20px;border-radius:4px;cursor:pointer;font-size:12.5px;letter-spacing:1px;text-transform:uppercase;">HOME</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+        }
+        window.addEventListener('error', function(e) {
+          showEmergencyError(e.message || 'Unknown error', (e.filename || '') + (e.lineno ? ':' + e.lineno : ''));
+        });
+        window.addEventListener('unhandledrejection', function(e) {
+          showEmergencyError(e.reason ? (e.reason.message || e.reason) : 'Unhandled Promise Rejection', '');
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
