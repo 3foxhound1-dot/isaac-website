@@ -39,7 +39,6 @@
 .event-card:hover {
   background: rgba(0, 0, 0, 0.95);
   border-color: rgba(240, 240, 250, 0.5);
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
 }
 
 /* 3D Stack Classes */
@@ -122,7 +121,7 @@
 .event-card-location {
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
   margin-bottom: 8px;
@@ -141,7 +140,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
   line-height: 1.6;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0 0 20px 0;
   flex-grow: 1;
   display: -webkit-box;
@@ -172,22 +171,59 @@
 }
 
 .arrow-sym {
-  transition: transform 0.3s ease;
+  display: inline-block;
 }
 
-.event-card-action-btn:hover .arrow-sym {
-  transform: translateX(2px);
-}
-
-/* Drag controls & pointer cues */
-.events-track {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  justify-content: center;
+/* Track Navigation Buttons */
+.events-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  display: inline-flex;
   align-items: center;
-  overflow: hidden;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fcfeed;
+  background: rgba(12, 12, 14, 0.45);
+  backdrop-filter: url(#glass-displacement) blur(12px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(12px);
+  cursor: pointer;
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    color 0.25s ease;
+}
+
+.events-nav-btn.prev {
+  left: 20px;
+}
+
+.events-nav-btn.next {
+  right: 20px;
+}
+
+.events-nav-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.events-nav-btn:hover {
+  background: rgba(24, 24, 28, 0.65);
+  border-color: rgba(252, 254, 237, 0.65);
+  color: #fcfeed;
+}
+
+.events-nav-btn:focus-visible {
+  outline: 2px solid rgba(252, 254, 237, 0.8);
+  outline-offset: 2px;
 }
 
 /* Dots navigation */
@@ -213,7 +249,7 @@
 }
 
 .carousel-dot.active {
-  background: #ffffff;
+  background: #fcfeed;
   width: 20px;
   border-radius: 4px;
 }
@@ -221,6 +257,19 @@
 @media (max-width: 1100px) {
   .events-carousel-wrapper {
     height: 480px;
+  }
+
+  .events-nav-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .events-nav-btn.prev {
+    left: 12px;
+  }
+
+  .events-nav-btn.next {
+    right: 12px;
   }
 
   .event-card {
@@ -257,6 +306,24 @@
 
   .events-carousel-wrapper {
     height: 440px;
+  }
+
+  .events-nav-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .events-nav-btn.prev {
+    left: 8px;
+  }
+
+  .events-nav-btn.next {
+    right: 8px;
+  }
+
+  .events-nav-btn svg {
+    width: 16px;
+    height: 16px;
   }
 }
 
@@ -337,7 +404,7 @@
 .event-modal-location {
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
   margin-bottom: 12px;
@@ -356,7 +423,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 14px;
   line-height: 1.7;
-  color: rgba(252, 254, 237, 0.75);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0 0 28px 0;
 }
 
@@ -381,7 +448,6 @@
 
 .event-modal-action-btn:hover {
   background: rgba(240, 240, 250, 0.9);
-  box-shadow: 0 8px 24px rgba(255, 255, 255, 0.15);
 }
 
 @keyframes fadeInModal {

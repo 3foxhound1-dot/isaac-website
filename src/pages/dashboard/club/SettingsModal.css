@@ -6,8 +6,8 @@
   width: 100vw;
   height: 100vh;
   background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: url(#glass-displacement) blur(20px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px);
   z-index: 100000;
   /* Set above fixed navbar (10000) */
   display: flex;
@@ -66,7 +66,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 13px;
   letter-spacing: 2px;
-  color: rgba(252, 254, 237, 0.45);
+  color: rgba(252, 254, 237, 0.85);
   text-transform: uppercase;
   margin: 0;
 }
@@ -74,7 +74,7 @@
 .settings-close-icon-btn {
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   padding: 6px;
   border-radius: 4px;
@@ -104,7 +104,7 @@
   width: 100%;
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 13px;
   letter-spacing: 1.5px;
@@ -208,7 +208,7 @@
 .settings-form-label {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 10px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
@@ -228,7 +228,7 @@
 }
 
 .settings-form-input::placeholder {
-  color: rgba(252, 254, 237, 0.25);
+  color: rgba(252, 254, 237, 0.75);
 }
 
 .settings-form-input:focus,
@@ -244,7 +244,7 @@
 
 .settings-form-input:disabled {
   background: rgba(255, 255, 255, 0.01);
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   border-color: rgba(240, 240, 250, 0.06);
   cursor: not-allowed;
 }
@@ -288,7 +288,7 @@
 .settings-divider-label {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.85);
+  color: #fcfeed;
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
@@ -315,7 +315,7 @@
 .settings-username-prefix {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   padding-left: 16px;
   user-select: none;
 }
@@ -362,7 +362,7 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   letter-spacing: 0.5px;
@@ -403,13 +403,13 @@
 }
 
 .settings-logo-placeholder {
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .settings-upload-hint-text {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   margin-bottom: 8px;
 }
 
@@ -476,13 +476,14 @@
   border-radius: 4px;
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   pointer-events: none;
   z-index: 1001;
   display: flex;
   align-items: center;
   gap: 6px;
-  backdrop-filter: blur(8px);
+  backdrop-filter: url(#glass-displacement) blur(8px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(8px);
 }
 
 /* Checked activity labels matching onboarding */
@@ -513,7 +514,7 @@
 
 .settings-activity-card.active {
   background: rgba(255, 255, 255, 0.05);
-  border-color: #ffffff;
+  border-color: #fcfeed;
   color: #fcfeed;
 }
 
@@ -530,7 +531,7 @@
 }
 
 .settings-activity-card.active .settings-activity-icon {
-  border-color: #ffffff;
+  border-color: #fcfeed;
   background: #ffffff;
   color: #000000;
 }
@@ -540,7 +541,7 @@
   font-size: 11.5px;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: rgba(252, 254, 237, 0.85);
+  color: #fcfeed;
 }
 
 .settings-activity-card.active .settings-activity-label {
@@ -577,7 +578,7 @@
 
 .settings-btn-cancel:hover {
   background: rgba(255, 255, 255, 0.03);
-  border-color: #ffffff;
+  border-color: #fcfeed;
 }
 
 .settings-btn-save {
@@ -589,7 +590,7 @@
 .settings-btn-save:hover:not(:disabled) {
   background: transparent;
   color: #fcfeed;
-  border-color: #ffffff;
+  border-color: #fcfeed;
 }
 
 .settings-btn-save:disabled {
@@ -604,6 +605,261 @@
   justify-content: center;
   width: 100%;
   height: 100%;
+  min-height: 240px;
+}
+
+.settings-loading-overlay .orbit-loader {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid rgba(240, 240, 250, 0.08);
+  border-top-color: #38bdf8;
+  border-right-color: #c084fc;
+  animation: settingsSpin 0.9s linear infinite;
+}
+
+@keyframes settingsSpin {
+  to { transform: rotate(360deg); }
+}
+
+.settings-field-hint {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: rgba(252, 254, 237, 0.55);
+  letter-spacing: 0.3px;
+}
+
+.settings-success-text {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: #22c55e;
+  margin-top: 4px;
+}
+
+/* ── Security & Passkeys ── */
+.security-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.security-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+  border: 1px solid rgba(240, 240, 250, 0.1);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.2s ease;
+}
+
+.security-card:hover {
+  border-color: rgba(240, 240, 250, 0.18);
+}
+
+.security-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.security-card-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.security-card-title {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 14px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #fcfeed;
+  margin: 0;
+}
+
+.security-card-desc {
+  font-family: 'D-Din', sans-serif;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(252, 254, 237, 0.65);
+  margin: 0;
+  max-width: 560px;
+}
+
+.security-status-pill {
+  flex-shrink: 0;
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 20px;
+  border: 1px solid;
+}
+
+.security-status-pill.on {
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.08);
+}
+
+.security-status-pill.off {
+  color: rgba(252, 254, 237, 0.6);
+  border-color: rgba(240, 240, 250, 0.15);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.security-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 460px;
+}
+
+.security-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.security-inline-form .security-actions {
+  margin-top: 8px;
+}
+
+.security-qr-row {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.security-qr-img {
+  width: 148px;
+  height: 148px;
+  border-radius: 6px;
+  background: #fff;
+  padding: 6px;
+  flex-shrink: 0;
+}
+
+.security-qr-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'D-Din', sans-serif;
+  font-size: 13px;
+  color: rgba(252, 254, 237, 0.8);
+  line-height: 1.5;
+}
+
+.security-secret-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(240, 240, 250, 0.2);
+  border-radius: 4px;
+  color: #fcfeed;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.security-secret-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.security-secret-chip code {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 12px;
+  letter-spacing: 1px;
+  word-break: break-all;
+  text-align: left;
+}
+
+.security-secret-chip span {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.security-otp-input {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: 22px;
+  letter-spacing: 10px;
+  text-align: center;
+  max-width: 240px;
+}
+
+.security-empty {
+  font-family: 'D-Din', sans-serif;
+  font-size: 13px;
+  color: rgba(252, 254, 237, 0.45);
+  margin: 0;
+}
+
+.passkey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.passkey-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(240, 240, 250, 0.08);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.passkey-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.passkey-item-name {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 13px;
+  color: #fcfeed;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.passkey-item-date {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: rgba(252, 254, 237, 0.5);
+}
+
+.passkey-remove-btn {
+  padding: 8px 14px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .security-card-header,
+  .security-qr-row {
+    flex-direction: column;
+  }
 }
 
 .settings-error-text {
@@ -701,7 +957,7 @@
   right: 16px;
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   padding: 0;
   display: flex;
@@ -749,7 +1005,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   transition: color 0.25s ease;
   text-transform: uppercase;
 }
@@ -860,7 +1116,7 @@
 .twofactor-status-badge {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 13.5px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 0.5px;
 }
 
@@ -886,7 +1142,7 @@
 .twofactor-status-desc {
   font-family: 'D-Din', sans-serif;
   font-size: 13.5px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   line-height: 1.5;
   margin: 0;
 }
@@ -910,7 +1166,7 @@
 .twofactor-step-instruction {
   font-family: 'D-Din', sans-serif;
   font-size: 13.5px;
-  color: rgba(252, 254, 237, 0.85);
+  color: #fcfeed;
   margin: 0 0 8px 0;
   line-height: 1.4;
 }
@@ -970,7 +1226,7 @@
 .twofactor-step-text {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.65);
+  color: rgba(252, 254, 237, 0.95);
   line-height: 1.4;
   margin: 0 0 12px 0;
 }
@@ -1010,7 +1266,7 @@
 .twofactor-copy-btn:hover {
   background: #ffffff;
   color: #000000;
-  border-color: #ffffff;
+  border-color: #fcfeed;
 }
 
 @media (max-width: 768px) {
@@ -1065,7 +1321,7 @@
 .passkey-empty-state {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.45);
+  color: rgba(252, 254, 237, 0.85);
   text-align: center;
   padding: 24px;
   border: 1.5px dashed rgba(240, 240, 250, 0.1);
@@ -1121,13 +1377,13 @@
 .passkey-device-date {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.45);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .passkey-delete-btn {
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   padding: 6px;
   border-radius: 4px;
@@ -1144,8 +1400,8 @@
 /* Custom Passkey Naming Modal */
 .passkey-name-modal {
   background: rgba(10, 10, 12, 0.96);
-  backdrop-filter: blur(25px);
-  -webkit-backdrop-filter: blur(25px);
+  backdrop-filter: url(#glass-displacement) blur(25px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(25px);
   border: 1px solid rgba(240, 240, 250, 0.15);
   border-radius: 8px;
   padding: 40px;
@@ -1182,7 +1438,7 @@
 .passkey-modal-desc {
   font-family: 'D-Din', sans-serif;
   font-size: 13.5px;
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
   line-height: 1.5;
   margin: 0;
 }
@@ -1200,4 +1456,179 @@
   gap: 12px;
   border-top: 1px solid rgba(240, 240, 250, 0.08);
   padding-top: 20px;
+}
+
+/* ── DANGER ZONE & ACCOUNT DELETION STYLES ── */
+.settings-menu-item--danger {
+  color: rgba(255, 69, 58, 0.75);
+  margin-top: auto;
+  border-top: 1px solid rgba(255, 69, 58, 0.15);
+  padding-top: 14px;
+}
+
+.settings-menu-item--danger:hover {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.08);
+}
+
+.settings-menu-item--danger.active {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.12);
+  border-left: 2px solid #ff453a;
+}
+
+.settings-danger-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 720px;
+}
+
+.danger-zone-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.danger-zone-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 69, 58, 0.12);
+  border: 1px solid rgba(255, 69, 58, 0.3);
+  color: #ff453a;
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 11.5px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 6px 12px;
+  border-radius: 4px;
+  width: fit-content;
+}
+
+.danger-zone-title {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 22px;
+  color: #ffffff;
+  letter-spacing: 1px;
+  margin: 0;
+}
+
+.danger-zone-subtitle {
+  font-family: 'D-Din', sans-serif;
+  font-size: 13.5px;
+  color: rgba(252, 254, 237, 0.75);
+  line-height: 1.55;
+  margin: 0;
+}
+
+.danger-zone-breakdown-card {
+  background: rgba(255, 69, 58, 0.04);
+  border: 1px solid rgba(255, 69, 58, 0.2);
+  border-radius: 6px;
+  padding: 22px 24px;
+}
+
+.danger-breakdown-title {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ff453a;
+  margin: 0 0 16px 0;
+}
+
+.danger-breakdown-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.danger-breakdown-list li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.danger-bullet {
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.danger-bullet.red {
+  color: #ff453a;
+}
+
+.danger-breakdown-list li div strong {
+  display: block;
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 13px;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.danger-breakdown-list li div p {
+  font-family: 'D-Din', sans-serif;
+  font-size: 12px;
+  color: rgba(252, 254, 237, 0.65);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.danger-zone-action-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 20px 24px;
+  flex-wrap: wrap;
+}
+
+.danger-action-info h4 {
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 14px;
+  color: #ffffff;
+  margin: 0 0 4px 0;
+}
+
+.danger-action-info p {
+  font-family: 'D-Din', sans-serif;
+  font-size: 12px;
+  color: rgba(252, 254, 237, 0.6);
+  margin: 0;
+}
+
+.danger-account-modal {
+  max-width: 440px;
+  text-align: left;
+}
+
+.danger-modal-icon-wrapper {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 69, 58, 0.12);
+  border: 1px solid rgba(255, 69, 58, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff453a;
+  margin-bottom: 16px;
+}
+
+.danger-code-snippet {
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  background: rgba(255, 69, 58, 0.15);
+  color: #ff453a;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  user-select: all;
 }

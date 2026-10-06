@@ -11,15 +11,20 @@
   },
   "dependencies": {
     "@chenglou/pretext": "^0.0.8",
+    "@hugeicons/core-free-icons": "^4.3.5",
+    "@hugeicons/react": "^1.1.10",
     "@maptiler/sdk": "^4.0.2",
-    "firebase": "^12.17.0",
+    "@supabase/supabase-js": "^2.117.2",
+    "@types/three": "^0.185.4",
     "gsap": "^3.15.0",
+    "motion": "^14.0.0",
     "ogl": "^1.0.11",
     "otpauth": "^9.5.1",
     "qrcode": "^1.5.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-image-crop": "^11.1.2"
+    "react-image-crop": "^11.1.2",
+    "three": "^0.186.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",

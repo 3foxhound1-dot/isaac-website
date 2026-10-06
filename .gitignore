@@ -26,6 +26,7 @@ dist-ssr
 # Local env files
 .env
 .env.*
+!.env.example
 
 # Excluded data and script folders
 data/constellations/preprocessing/
@@ -33,3 +34,9 @@ scripts/
 
 public/logo/favicon-black.png
 public/logo/favicon-white.png
+public/test/
+
+# Email, meetings, and temporary scratch files
+*.eml
+*meeting*.txt
+*.tmp

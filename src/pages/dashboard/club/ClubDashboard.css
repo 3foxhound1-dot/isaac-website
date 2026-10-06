@@ -45,8 +45,8 @@
   border: 1px solid rgba(240, 240, 250, 0.08);
   border-radius: 4px;
   padding: 28px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: url(#glass-displacement) blur(16px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(16px);
   box-sizing: border-box;
 }
 
@@ -60,7 +60,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 11px;
   letter-spacing: 2px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   text-transform: uppercase;
 }
 
@@ -90,7 +90,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 9px;
   letter-spacing: 1px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   display: block;
   margin-bottom: 8px;
 }
@@ -99,7 +99,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
   line-height: 1.6;
-  color: rgba(252, 254, 237, 0.75);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0;
   font-style: italic;
 }
@@ -131,19 +131,17 @@
 .action-btn-main.primary {
   background: #ffffff;
   color: #000000;
-  border-color: #ffffff;
+  border-color: #fcfeed;
 }
 
 .action-btn-main:hover {
-  border-color: #ffffff;
+  border-color: #fcfeed;
   background: rgba(255, 255, 255, 0.06);
-  transform: translateX(4px);
 }
 
 .action-btn-main.primary:hover {
   background: rgba(240, 240, 250, 0.9);
   color: #000000;
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.15);
 }
 
 .disconnect-btn-flat {
@@ -164,7 +162,6 @@
 .disconnect-btn-flat:hover {
   background: rgba(255, 70, 70, 0.1);
   border-color: #ff5555;
-  box-shadow: 0 0 15px rgba(255, 70, 70, 0.2);
 }
 
 /* Timeline lists */
@@ -204,7 +201,7 @@
 .mission-meta {
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .status-pill {
@@ -225,7 +222,7 @@
 .status-pill.draft {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(240, 240, 250, 0.15);
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 /* Club Dashboard Header Hero Section */
@@ -327,7 +324,7 @@
 }
 
 .club-avatar-svg-placeholder {
-  color: rgba(252, 254, 237, 0.2);
+  color: rgba(252, 254, 237, 0.75);
 }
 
 .club-title-text-group {
@@ -374,7 +371,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 14px;
   letter-spacing: 1.5px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0;
   text-transform: uppercase;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
@@ -408,12 +405,11 @@
   align-items: center;
   justify-content: center;
   transition: all 0.25s cubic-bezier(0.25, 1, 0.5, 1);
-  color: rgba(252, 254, 237, 0.65);
+  color: rgba(252, 254, 237, 0.95);
 }
 
 .club-header-social-link:hover {
-  transform: translateY(-2px) scale(1.1);
-  filter: drop-shadow(0 0 8px currentColor);
+  opacity: 1;
 }
 
 .club-header-social-link.instagram {
@@ -455,7 +451,7 @@
 .delete-event-btn {
   background: none;
   border: none;
-  color: rgba(252, 254, 237, 0.3);
+  color: rgba(252, 254, 237, 0.75);
   font-size: 20px;
   cursor: pointer;
   transition: color 0.2s ease;
@@ -480,7 +476,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 11px;
   letter-spacing: 1.5px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   margin: 0;
 }
 
@@ -527,8 +523,7 @@
 .create-event-btn:hover {
   background: #ffffff;
   color: #000000;
-  border-color: #ffffff;
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+  border-color: #fcfeed;
 }
 
 /* Operations Metrics */
@@ -566,7 +561,6 @@
 .badge-box-large:hover {
   background: rgba(255, 255, 255, 0.03);
   border-color: rgba(240, 240, 250, 0.2);
-  transform: translateY(-2px);
 }
 
 .badge-title {
@@ -580,7 +574,7 @@
 .badge-desc {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   line-height: 1.5;
 }
 

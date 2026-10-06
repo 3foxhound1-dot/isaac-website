@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
-import { collection, query, where, getDocs, setDoc, getDoc, doc, deleteDoc } from 'firebase/firestore'
-import { signInWithPopup } from 'firebase/auth'
-import { db, auth, googleProvider, githubProvider } from '../../firebase'
+import { useState, useEffect, useRef } from 'react'
+import { supabase } from '../../supabase'
 import { hashPassword, decryptData, verifyTOTPToken } from '../../utils/security'
+import { sendEmailOtp, verifyEmailOtp } from '../../services/emailAuthService'
+import CodeSlots, { type CodeSlotsStatus } from '../../components/code-slots/CodeSlots'
 import Toast from '../../components/toast/Toast'
+import Logo3D from '../../components/logo-3d/Logo3D'
 import './Login.css'
 
 interface LoginProps {
@@ -33,13 +34,181 @@ export default function Login({ search }: LoginProps = {}) {
   } | null>(null)
   const [isErrorShake, setIsErrorShake] = useState(false)
 
+  // Club Login & Verification states
+  const [clubUnregistered, setClubUnregistered] = useState(false)
+  const [registrationNotice, setRegistrationNotice] = useState('')
+
+  // Mandatory First Login Password Change states
+  const [firstLoginClub, setFirstLoginClub] = useState<any>(null)
+  const [newPermanentPassword, setNewPermanentPassword] = useState('')
+  const [confirmPermanentPassword, setConfirmPermanentPassword] = useState('')
+  const [permPassError, setPermPassError] = useState('')
+  const [isSettingPermPass, setIsSettingPermPass] = useState(false)
+
+  // Forgot Password states
+  const [forgotStep, setForgotStep] = useState<'email' | 'otp' | 'reset'>('email')
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotOtp, setForgotOtp] = useState('')
+  const [forgotNewPass, setForgotNewPass] = useState('')
+  const [forgotConfirmPass, setForgotConfirmPass] = useState('')
+  const [forgotError, setForgotError] = useState('')
+  const [forgotClubDoc, setForgotClubDoc] = useState<any>(null)
+  const [forgotCooldown, setForgotCooldown] = useState(0)
+  const [isForgotLoading, setIsForgotLoading] = useState(false)
+
+  // User Email OTP Verification for new OAuth registrations
+  const [showUserEmailOtpVerify, setShowUserEmailOtpVerify] = useState(false)
+  const [pendingNewUser, setPendingNewUser] = useState<{
+    uid: string
+    email: string
+    displayName: string
+    photoURL: string
+  } | null>(null)
+  const [userOtpCode, setUserOtpCode] = useState('')
+  const [userOtpStatus, setUserOtpStatus] = useState<CodeSlotsStatus>('idle')
+  const [userOtpError, setUserOtpError] = useState('')
+  const [userOtpCooldown, setUserOtpCooldown] = useState(0)
+  const [isVerifyingUserOtp, setIsVerifyingUserOtp] = useState(false)
+  const [isSendingUserOtp, setIsSendingUserOtp] = useState(false)
+  const hasSentUserOtpRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (forgotCooldown <= 0) return
+    const timer = setInterval(() => {
+      setForgotCooldown((prev) => Math.max(0, prev - 1))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [forgotCooldown])
+
+  useEffect(() => {
+    if (userOtpCooldown <= 0) return
+    const timer = setInterval(() => {
+      setUserOtpCooldown((prev) => Math.max(0, prev - 1))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [userOtpCooldown])
+
+  // Guard: If club is already logged in, they can never access login
+  useEffect(() => {
+    const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
+    const role = localStorage.getItem('isaac_role') || ''
+    const clubUsername = localStorage.getItem('isaac_username') || ''
+    if (isLoggedIn && role === 'Club Admin') {
+      window.history.replaceState(null, '', `/club/${clubUsername}?dashboard=true`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    }
+  }, [])
+
   // Load registration success toast message if redirected from onboarding
   useEffect(() => {
     const regMsg = sessionStorage.getItem('isaac_reg_success_msg')
     if (regMsg) {
       setToast({ message: regMsg, type: 'success' })
+      setRegistrationNotice(regMsg)
       sessionStorage.removeItem('isaac_reg_success_msg')
     }
+
+    // Check if user just redirected back from Supabase OAuth
+    const checkAuthSession = async () => {
+      try {
+        const hasOAuthParams = window.location.hash.includes('access_token') || 
+                               window.location.search.includes('code=') ||
+                               window.location.search.includes('error=')
+
+        // If user is just visiting /login and didn't redirect from OAuth, don't auto-login
+        if (!hasOAuthParams && localStorage.getItem('isaac_logged_in') !== 'true') {
+          return
+        }
+
+        const { data: { session } } = await supabase.auth.getSession()
+        if (session?.user) {
+          const user = session.user
+          const uid = user.id
+          const email = (user.email || '').trim().toLowerCase()
+          const displayName = user.user_metadata?.full_name || user.user_metadata?.name || 'Stargazer'
+          const photoURL = user.user_metadata?.avatar_url || ''
+
+          if (hasOAuthParams) {
+            window.history.replaceState(null, '', '/login')
+          }
+
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', uid)
+            .maybeSingle()
+
+          let matchedProfile = profile
+          if (!matchedProfile && email) {
+            const { data: emailProfile } = await supabase
+              .from('profiles')
+              .select('*')
+              .eq('email', email)
+              .maybeSingle()
+            if (emailProfile) {
+              matchedProfile = emailProfile
+            }
+          }
+
+          if (matchedProfile && checkUserIsCompleted(matchedProfile)) {
+            if (matchedProfile.two_factor_enabled && matchedProfile.two_factor_secret) {
+              setPendingUserLogin({
+                userDoc: matchedProfile,
+                userDocId: matchedProfile.id,
+                email,
+                displayName: matchedProfile.fullname || displayName,
+                twoFactorSecret: matchedProfile.two_factor_secret
+              })
+              setShow2FAVerify(true)
+              return
+            }
+            performFullUserLogin(matchedProfile, matchedProfile.id, email, matchedProfile.avatar || photoURL, matchedProfile.fullname || displayName)
+          } else {
+            // New user: Must verify email OTP first before onboarding!
+            const newUserData = {
+              uid,
+              email,
+              displayName,
+              photoURL
+            }
+            setPendingNewUser(newUserData)
+            setShowUserEmailOtpVerify(true)
+            setUserOtpCode('')
+            setUserOtpStatus('idle')
+            setUserOtpError('')
+            setUserOtpCooldown(60)
+
+            // Guard against duplicate OTP sends (StrictMode or multiple effect passes)
+            const now = Date.now()
+            const lastSentKey = `isaac_otp_sent_${email}`
+            const lastSentTime = parseInt(sessionStorage.getItem(lastSentKey) || '0', 10)
+            if (hasSentUserOtpRef.current === email || (now - lastSentTime < 25000)) {
+              return
+            }
+
+            hasSentUserOtpRef.current = email
+            sessionStorage.setItem(lastSentKey, String(now))
+
+            // Auto-send verification OTP
+            sendEmailOtp(email, 'User Account Email Verification')
+              .then((res) => {
+                if (res.success) {
+                  setToast({ message: `Verification code transmitted to ${email}`, type: 'info' })
+                } else {
+                  setUserOtpError(res.message || 'Failed to dispatch verification code.')
+                }
+              })
+              .catch((err) => {
+                console.error('Error sending OTP:', err)
+                setUserOtpError('Could not send verification code. Please retry.')
+              })
+          }
+        }
+      } catch (e) {
+        console.warn('OAuth session check:', e)
+      }
+    }
+    checkAuthSession()
   }, [])
 
   const checkUserIsCompleted = (userDoc: any) => {
@@ -48,13 +217,13 @@ export default function Login({ search }: LoginProps = {}) {
     if (userDoc.onboarded === true || userDoc.onboarded === 'true') return true
     if (userDoc.username && String(userDoc.username).trim().length > 0) return true
     if (userDoc.fullname && userDoc.dob) return true
-    if (userDoc.firstName && userDoc.lastName) return true
+    if (userDoc.first_name && userDoc.last_name) return true
     return false
   }
 
   const performFullUserLogin = (userDoc: any, userDocId: string, email?: string, photoURL?: string, displayName?: string) => {
     localStorage.setItem('isaac_logged_in', 'true')
-    localStorage.setItem('isaac_uid', userDocId || userDoc.uid || '')
+    localStorage.setItem('isaac_uid', userDocId || userDoc.id || '')
     localStorage.setItem('isaac_email', email || userDoc.email || '')
     localStorage.setItem('isaac_username', userDoc.username || (displayName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '_'))
     localStorage.setItem('isaac_fullname', userDoc.fullname || displayName || 'ISAAC User')
@@ -68,172 +237,107 @@ export default function Login({ search }: LoginProps = {}) {
       localStorage.setItem('isaac_banner', userDoc.banner)
     }
 
-    if (userDoc.passkey === true || userDoc.hasPasskey === true || (userDoc.passkeys && userDoc.passkeys.length > 0)) {
+    if (userDoc.passkeys && Array.isArray(userDoc.passkeys) && userDoc.passkeys.length > 0) {
       localStorage.setItem('isaac_has_passkey', 'true')
     }
 
-    window.history.pushState(null, '', '/dashboard?roll=user')
+    window.history.pushState(null, '', '/dashboard?role=user')
     window.dispatchEvent(new Event('popstate'))
+  }
+
+  const handleVerifyUserOtp = async (codeToVerify?: string) => {
+    const code = (codeToVerify || userOtpCode).trim()
+    if (code.length !== 6 || !pendingNewUser) {
+      setUserOtpError('Please enter a complete 6-digit code.')
+      return
+    }
+
+    setIsVerifyingUserOtp(true)
+    setUserOtpError('')
+    try {
+      const result = await verifyEmailOtp(pendingNewUser.email, code)
+      if (result.success) {
+        setUserOtpStatus('success')
+        setToast({ message: 'Email verified successfully! Opening onboarding...', type: 'success' })
+
+        localStorage.setItem('isaac_logged_in', 'true')
+        localStorage.setItem('isaac_email_verified', 'true')
+        localStorage.setItem('isaac_uid', pendingNewUser.uid)
+        localStorage.setItem('isaac_email', pendingNewUser.email)
+        localStorage.setItem('isaac_fullname', pendingNewUser.displayName)
+        localStorage.setItem('isaac_avatar', pendingNewUser.photoURL || '')
+        localStorage.setItem('isaac_onboarded', 'false')
+
+        window.history.pushState(null, '', '/onboarding?role=user')
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      } else {
+        setUserOtpStatus('error')
+        setUserOtpError(result.message || 'Invalid or expired verification code.')
+      }
+    } catch (err: any) {
+      console.error('OTP verification error:', err)
+      setUserOtpStatus('error')
+      setUserOtpError('Verification failed. Please check your code.')
+    } finally {
+      setIsVerifyingUserOtp(false)
+    }
+  }
+
+  const handleResendUserOtp = async () => {
+    if (userOtpCooldown > 0 || !pendingNewUser || isSendingUserOtp) return
+    setIsSendingUserOtp(true)
+    setUserOtpError('')
+    try {
+      const res = await sendEmailOtp(pendingNewUser.email, 'User Account Email Verification')
+      if (res.success) {
+        setUserOtpCooldown(60)
+        setUserOtpStatus('idle')
+        setUserOtpCode('')
+        sessionStorage.setItem(`isaac_otp_sent_${pendingNewUser.email}`, String(Date.now()))
+        setToast({ message: `New verification code transmitted to ${pendingNewUser.email}`, type: 'info' })
+      } else {
+        setUserOtpError(res.message || 'Failed to resend code.')
+      }
+    } catch (err: any) {
+      setUserOtpError('Error resending code. Please retry.')
+    } finally {
+      setIsSendingUserOtp(false)
+    }
+  }
+
+  const handleCancelUserOtp = async () => {
+    setShowUserEmailOtpVerify(false)
+    setPendingNewUser(null)
+    setUserOtpCode('')
+    setUserOtpError('')
+    hasSentUserOtpRef.current = null
+    try {
+      await supabase.auth.signOut()
+    } catch (e) {
+      console.warn('Sign out on cancel:', e)
+    }
+    const cookieConsent = localStorage.getItem('isaac_cookie_consent')
+    localStorage.clear()
+    if (cookieConsent) {
+      localStorage.setItem('isaac_cookie_consent', cookieConsent)
+    }
+    sessionStorage.clear()
   }
 
   const handleGoogleLogin = async () => {
     setIsLoading(true)
     setError('')
     try {
-      const result = await signInWithPopup(auth, googleProvider)
-      const user = result.user
-      const email = (user.email || '').trim().toLowerCase()
-      const uid = user.uid
-      const displayName = user.displayName || 'Stargazer'
-      const photoURL = user.photoURL || ''
-
-      // 1. Check direct document by UID first
-      let userDoc: any = null
-      let userDocId: string = uid
-
-      const userDocRef = doc(db, 'users', uid)
-      const userSnap = await getDoc(userDocRef)
-
-      if (userSnap.exists()) {
-        userDoc = userSnap.data()
-        userDocId = userSnap.id
-      } else if (email) {
-        // 2. Query fallback by email
-        const usersRef = collection(db, 'users')
-        const q = query(usersRef, where('email', '==', email))
-        const querySnapshot = await getDocs(q)
-        if (!querySnapshot.empty) {
-          userDoc = querySnapshot.docs[0].data()
-          userDocId = querySnapshot.docs[0].id
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/login`
         }
-      }
-
-      const EIGHTEEN_DAYS_MS = 18 * 24 * 60 * 60 * 1000
-
-      if (userDoc) {
-        const isCompleted = checkUserIsCompleted(userDoc)
-        const createdAt = userDoc.createdAt ? new Date(userDoc.createdAt).getTime() : Date.now()
-        const docAgeMs = Date.now() - createdAt
-
-        if (!isCompleted && docAgeMs > EIGHTEEN_DAYS_MS) {
-          // EXPIRED INCOMPLETE PROFILE (> 18 Days)! Prune from database and reset onboarding.
-          try {
-            await deleteDoc(doc(db, 'users', userDocId))
-          } catch (delErr) {
-            console.warn('Failed to prune expired incomplete user document:', delErr)
-          }
-
-          const freshPendingDoc = {
-            uid,
-            email,
-            displayName,
-            photoURL,
-            status: 'incomplete',
-            role: 'user',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }
-
-          try {
-            await setDoc(doc(db, 'users', uid), freshPendingDoc)
-          } catch (e) {
-            console.warn('Error setting fresh pending user doc:', e)
-          }
-
-          localStorage.removeItem('isaac_onboarding_draft')
-          localStorage.setItem('isaac_logged_in', 'true')
-          localStorage.setItem('isaac_uid', uid)
-          localStorage.setItem('isaac_email', email)
-          localStorage.setItem('isaac_fullname', displayName)
-          localStorage.setItem('isaac_avatar', photoURL || '/test/shrvan.png')
-          localStorage.setItem('isaac_onboarded', 'false')
-
-          sessionStorage.setItem('isaac_toast_notice', 'Previous incomplete registration expired (18-day limit). Progress reset!')
-
-          window.history.pushState(null, '', '/onboarding?role=user')
-          window.dispatchEvent(new Event('popstate'))
-          return
-        }
-
-        if (isCompleted) {
-          // Check Authenticator 2FA requirement
-          if (userDoc.twoFactorEnabled === true && userDoc.twoFactorSecret) {
-            setPendingUserLogin({
-              userDoc,
-              userDocId,
-              email: email || userDoc.email || '',
-              photoURL: userDoc.avatar || photoURL || '',
-              displayName: userDoc.fullname || displayName,
-              twoFactorSecret: userDoc.twoFactorSecret
-            })
-            setShow2FAVerify(true)
-            setIsLoading(false)
-            return
-          }
-
-          performFullUserLogin(userDoc, userDocId, email || userDoc.email, userDoc.avatar || photoURL, userDoc.fullname || displayName)
-        } else {
-          // Incomplete User (< 18 days) -> Resume Onboarding right where they left off!
-          localStorage.setItem('isaac_logged_in', 'true')
-          localStorage.setItem('isaac_uid', userDocId || uid)
-          localStorage.setItem('isaac_email', email || userDoc.email || '')
-          localStorage.setItem('isaac_fullname', userDoc.fullname || displayName)
-          localStorage.setItem('isaac_avatar', userDoc.avatar || photoURL || '/test/shrvan.png')
-          localStorage.setItem('isaac_onboarded', 'false')
-
-          if (userDoc.draftData) {
-            localStorage.setItem('isaac_onboarding_draft', JSON.stringify(userDoc.draftData))
-          }
-
-          sessionStorage.setItem('isaac_toast_notice', 'Resumed registration right where you left off!')
-
-          window.history.pushState(null, '', '/onboarding?role=user')
-          window.dispatchEvent(new Event('popstate'))
-        }
-      } else {
-        // Brand New User -> Create initial incomplete record in Firestore
-        const pendingDoc = {
-          uid,
-          email,
-          displayName,
-          photoURL,
-          status: 'incomplete',
-          role: 'user',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-
-        try {
-          await setDoc(doc(db, 'users', uid), pendingDoc)
-        } catch (e) {
-          console.warn('Error saving pending user doc:', e)
-        }
-
-        localStorage.setItem('isaac_logged_in', 'true')
-        localStorage.setItem('isaac_uid', uid)
-        localStorage.setItem('isaac_email', email)
-        localStorage.setItem('isaac_fullname', displayName)
-        localStorage.setItem('isaac_avatar', photoURL || '/test/shrvan.png')
-        localStorage.setItem('isaac_onboarded', 'false')
-
-        window.history.pushState(null, '', '/onboarding?role=user')
-        window.dispatchEvent(new Event('popstate'))
-      }
+      })
+      if (error) throw error
     } catch (err: any) {
       console.error('Google Auth Error:', err)
-      if (err?.code === 'auth/popup-closed-by-user') {
-        setIsLoading(false)
-        return
-      }
-      if (err?.code === 'auth/account-exists-with-different-credential') {
-        setToast({
-          message: 'An account with this email address already exists using a different provider (e.g. GitHub).',
-          type: 'error'
-        })
-        return
-      }
       setToast({ message: err?.message || 'Google Authentication failed', type: 'error' })
-    } finally {
       setIsLoading(false)
     }
   }
@@ -241,139 +345,16 @@ export default function Login({ search }: LoginProps = {}) {
   const handleGithubLogin = async () => {
     setIsLoading(true)
     try {
-      const result = await signInWithPopup(auth, githubProvider)
-      const user = result.user
-      const uid = user.uid
-      const email = user.email || ''
-      const displayName = user.displayName || 'GitHub Stargazer'
-      const photoURL = user.photoURL || ''
-
-      let userDoc: any = null
-      let userDocId: string = uid
-
-      const userDocRef = doc(db, 'users', uid)
-      const userSnap = await getDoc(userDocRef)
-
-      if (userSnap.exists()) {
-        userDoc = userSnap.data()
-        userDocId = userSnap.id
-      } else if (email) {
-        const usersRef = collection(db, 'users')
-        const q = query(usersRef, where('email', '==', email))
-        const querySnapshot = await getDocs(q)
-        if (!querySnapshot.empty) {
-          userDoc = querySnapshot.docs[0].data()
-          userDocId = querySnapshot.docs[0].id
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'github',
+        options: {
+          redirectTo: `${window.location.origin}/login`
         }
-      }
-
-      const EIGHTEEN_DAYS_MS = 18 * 24 * 60 * 60 * 1000
-
-      if (userDoc) {
-        const isCompleted = checkUserIsCompleted(userDoc)
-        const createdAt = userDoc.createdAt ? new Date(userDoc.createdAt).getTime() : Date.now()
-        const docAgeMs = Date.now() - createdAt
-
-        if (!isCompleted && docAgeMs > EIGHTEEN_DAYS_MS) {
-          try {
-            await deleteDoc(doc(db, 'users', userDocId))
-          } catch (e) {
-            console.warn('Error pruning expired GitHub doc:', e)
-          }
-
-          const freshPendingDoc = {
-            uid,
-            email,
-            displayName,
-            photoURL,
-            status: 'incomplete',
-            role: 'user',
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          }
-          await setDoc(doc(db, 'users', uid), freshPendingDoc)
-
-          localStorage.removeItem('isaac_onboarding_draft')
-          localStorage.setItem('isaac_logged_in', 'true')
-          localStorage.setItem('isaac_uid', uid)
-          localStorage.setItem('isaac_email', email)
-          localStorage.setItem('isaac_fullname', displayName)
-          localStorage.setItem('isaac_onboarded', 'false')
-
-          sessionStorage.setItem('isaac_toast_notice', 'Previous incomplete registration expired (18-day limit). Progress reset!')
-          window.history.pushState(null, '', '/onboarding?role=user')
-          window.dispatchEvent(new Event('popstate'))
-          return
-        }
-
-        if (isCompleted) {
-          if (userDoc.twoFactorEnabled === true && userDoc.twoFactorSecret) {
-            setPendingUserLogin({
-              userDoc,
-              userDocId,
-              email,
-              displayName: userDoc.fullname || displayName,
-              twoFactorSecret: userDoc.twoFactorSecret
-            })
-            setShow2FAVerify(true)
-            setIsLoading(false)
-            return
-          }
-
-          performFullUserLogin(userDoc, userDocId, email, userDoc.avatar || photoURL, userDoc.fullname || displayName)
-        } else {
-          localStorage.setItem('isaac_logged_in', 'true')
-          localStorage.setItem('isaac_uid', userDocId)
-          localStorage.setItem('isaac_email', email)
-          localStorage.setItem('isaac_fullname', userDoc.fullname || displayName)
-          localStorage.setItem('isaac_onboarded', 'false')
-
-          window.history.pushState(null, '', '/onboarding?role=user')
-          window.dispatchEvent(new Event('popstate'))
-        }
-      } else {
-        const pendingDoc = {
-          uid,
-          email,
-          displayName,
-          photoURL,
-          status: 'incomplete',
-          role: 'user',
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString()
-        }
-
-        try {
-          await setDoc(doc(db, 'users', uid), pendingDoc)
-        } catch (e) {
-          console.warn('Error saving pending user doc:', e)
-        }
-
-        localStorage.setItem('isaac_logged_in', 'true')
-        localStorage.setItem('isaac_uid', uid)
-        localStorage.setItem('isaac_email', email)
-        localStorage.setItem('isaac_fullname', displayName)
-        localStorage.setItem('isaac_avatar', photoURL || '/test/shrvan.png')
-        localStorage.setItem('isaac_onboarded', 'false')
-
-        window.history.pushState(null, '', '/onboarding?role=user')
-        window.dispatchEvent(new Event('popstate'))
-      }
+      })
+      if (error) throw error
     } catch (err: any) {
       console.error('GitHub Auth Error:', err)
-      if (err?.code === 'auth/popup-closed-by-user') {
-        setIsLoading(false)
-        return
-      }
-      if (err?.code === 'auth/account-exists-with-different-credential') {
-        setToast({
-          message: 'An account with this email address already exists using Google. Please sign in with Google.',
-          type: 'error'
-        })
-        return
-      }
       setToast({ message: err?.message || 'GitHub Authentication failed', type: 'error' })
-    } finally {
       setIsLoading(false)
     }
   }
@@ -383,27 +364,28 @@ export default function Login({ search }: LoginProps = {}) {
     localStorage.setItem('isaac_role', 'Club Admin')
     localStorage.setItem('isaac_club_id', clubDoc.id)
     localStorage.setItem('isaac_verified', String(clubDoc.verified === true))
-    localStorage.setItem('isaac_username', clubDoc.username || `club_${clubDoc.clubName.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`)
-    localStorage.setItem('isaac_fullname', clubDoc.clubName)
-    localStorage.setItem('isaac_institution', clubDoc.institution || clubDoc.clubCollege || '')
-    localStorage.setItem('isaac_lat', clubDoc.latitude !== undefined ? String(clubDoc.latitude) : (clubDoc.clubLat !== undefined ? String(clubDoc.clubLat) : ''))
-    localStorage.setItem('isaac_lng', clubDoc.longitude !== undefined ? String(clubDoc.longitude) : (clubDoc.clubLng !== undefined ? String(clubDoc.clubLng) : ''))
-    localStorage.setItem('isaac_state', clubDoc.state || clubDoc.clubState || '')
-    localStorage.setItem('isaac_bio', clubDoc.description || clubDoc.clubDescription || '')
-    localStorage.setItem('isaac_logo', clubDoc.logo || clubDoc.clubLogo || '')
-    localStorage.setItem('isaac_banner', clubDoc.banner || clubDoc.clubBanner || '')
+    localStorage.setItem('isaac_username', clubDoc.username || `club_${(clubDoc.club_name || clubDoc.clubName || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`)
+    localStorage.setItem('isaac_fullname', clubDoc.club_name || clubDoc.clubName || '')
+    localStorage.setItem('isaac_institution', clubDoc.institution || '')
+    localStorage.setItem('isaac_lat', clubDoc.latitude !== undefined ? String(clubDoc.latitude) : '')
+    localStorage.setItem('isaac_lng', clubDoc.longitude !== undefined ? String(clubDoc.longitude) : '')
+    localStorage.setItem('isaac_state', clubDoc.state || '')
+    localStorage.setItem('isaac_bio', clubDoc.description || '')
+    localStorage.setItem('isaac_logo', clubDoc.logo || '')
+    localStorage.setItem('isaac_banner', clubDoc.banner || '')
     localStorage.setItem('isaac_onboarded', 'true')
 
     // Save socials
-    localStorage.setItem('isaac_social_instagram', clubDoc.instagram || clubDoc.socialInstagram || '')
-    localStorage.setItem('isaac_social_linkedin', clubDoc.linkedin || clubDoc.socialLinkedIn || '')
-    localStorage.setItem('isaac_social_youtube', clubDoc.youtube || clubDoc.socialYouTube || '')
-    localStorage.setItem('isaac_social_facebook', clubDoc.facebook || clubDoc.socialFacebook || '')
-    localStorage.setItem('isaac_social_discord', clubDoc.discord || clubDoc.socialDiscord || '')
-    localStorage.setItem('isaac_social_github', clubDoc.github || clubDoc.socialGitHub || '')
-    localStorage.setItem('isaac_est_year', clubDoc.estYear || clubDoc.clubEstYear || '')
+    localStorage.setItem('isaac_social_instagram', clubDoc.instagram || '')
+    localStorage.setItem('isaac_social_linkedin', clubDoc.linkedin || '')
+    localStorage.setItem('isaac_social_youtube', clubDoc.youtube || '')
+    localStorage.setItem('isaac_social_facebook', clubDoc.facebook || '')
+    localStorage.setItem('isaac_social_discord', clubDoc.discord || '')
+    localStorage.setItem('isaac_social_github', clubDoc.github || '')
+    localStorage.setItem('isaac_est_year', clubDoc.est_year || clubDoc.estYear || '')
 
-    window.history.pushState(null, '', '/dashboard')
+    const targetUsername = clubDoc.username || username.trim().toLowerCase()
+    window.history.pushState(null, '', `/club/${targetUsername}?dashboard=true`)
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
@@ -412,24 +394,41 @@ export default function Login({ search }: LoginProps = {}) {
     setError('')
     setToast(null)
     setShowForgotPassword(false)
+    setClubUnregistered(false)
 
-    const cleanUser = username.trim()
+    const cleanUser = username.trim().toLowerCase()
     const cleanPass = password.trim()
 
-    if (!cleanUser || !cleanPass) {
-      setToast({ message: 'Please fill in all security parameters.', type: 'error' })
+    if (!cleanUser) {
+      setToast({ message: 'Please enter your club username or identifier.', type: 'error' })
+      setIsErrorShake(true)
+      setTimeout(() => setIsErrorShake(false), 500)
+      return
+    }
+
+    if (!cleanPass) {
+      setToast({ message: 'Please enter your password.', type: 'error' })
+      setIsErrorShake(true)
+      setTimeout(() => setIsErrorShake(false), 500)
       return
     }
 
     setIsLoading(true)
 
     try {
-      const clubsRef = collection(db, 'clubs')
-      const q = query(clubsRef, where('repEmail', '==', cleanUser))
-      const querySnapshot = await getDocs(q)
+      const { data: clubsList, error: queryErr } = await supabase
+        .from('clubs')
+        .select('*')
+        .or(`rep_email.ilike.${cleanUser},club_email.ilike.${cleanUser},username.ilike.${cleanUser}`)
 
-      if (querySnapshot.empty) {
-        setToast({ message: 'Access authorization failed: No club found with this representative email.', type: 'error' })
+      if (queryErr || !clubsList || clubsList.length === 0) {
+        setClubUnregistered(true)
+        setIsErrorShake(true)
+        setTimeout(() => setIsErrorShake(false), 500)
+        setToast({
+          message: 'This club is not registered, please register your club.',
+          type: 'error'
+        })
         setIsLoading(false)
         return
       }
@@ -438,10 +437,9 @@ export default function Login({ search }: LoginProps = {}) {
       let clubDoc: any = null
       const inputHash = await hashPassword(cleanPass)
 
-      for (const d of querySnapshot.docs) {
-        const data = d.data()
-        const dbPassword = data.password || ''
-        const rawPhone = data.repPhone || ''
+      for (const data of clubsList) {
+        const dbPassword = data.password_hash || ''
+        const rawPhone = data.rep_phone || ''
         const cleanDbPhone = rawPhone.replace(/\D/g, '')
         const last10DbPhone = cleanDbPhone.slice(-10)
 
@@ -453,17 +451,16 @@ export default function Login({ search }: LoginProps = {}) {
             // Hashed password check
             if (dbPassword === inputHash) {
               authenticated = true
-              clubDoc = { ...data, id: d.id }
+              clubDoc = data
               break
             }
           } else {
-            // Legacy plaintext password migration
+            // Plaintext password migration
             if (dbPassword === cleanPass) {
               authenticated = true
-              clubDoc = { ...data, id: d.id }
+              clubDoc = data
               try {
-                // Update Firestore to hashed password format
-                await setDoc(d.ref, { password: inputHash }, { merge: true })
+                await supabase.from('clubs').update({ password_hash: inputHash }).eq('id', data.id)
               } catch (migrateErr) {
                 console.error('Failed to migrate password to hashed format:', migrateErr)
               }
@@ -471,13 +468,12 @@ export default function Login({ search }: LoginProps = {}) {
             }
           }
         } else {
-          // Legacy phone number fallback migration
+          // Phone fallback
           if (last10DbPhone === last10InputPhone && last10InputPhone.length === 10) {
             authenticated = true
-            clubDoc = { ...data, id: d.id }
+            clubDoc = data
             try {
-              // Update Firestore to hashed password format
-              await setDoc(d.ref, { password: inputHash }, { merge: true })
+              await supabase.from('clubs').update({ password_hash: inputHash }).eq('id', data.id)
             } catch (migrateErr) {
               console.error('Failed to migrate phone credential to hashed format:', migrateErr)
             }
@@ -487,7 +483,12 @@ export default function Login({ search }: LoginProps = {}) {
       }
 
       if (authenticated && clubDoc) {
-        if (clubDoc.twoFactorEnabled) {
+        if (clubDoc.must_change_password) {
+          setFirstLoginClub(clubDoc)
+          setIsLoading(false)
+          return
+        }
+        if (clubDoc.two_factor_enabled) {
           setPendingClub(clubDoc)
           setPendingPassword(cleanPass)
           setShow2FAVerify(true)
@@ -502,7 +503,7 @@ export default function Login({ search }: LoginProps = {}) {
         setTimeout(() => setIsErrorShake(false), 500)
       }
     } catch (err: any) {
-      console.error('Firestore query login error:', err)
+      console.error('Club login error:', err)
       setToast({ message: 'Network authentication link error. Please try again.', type: 'error' })
     } finally {
       setIsLoading(false)
@@ -558,7 +559,7 @@ export default function Login({ search }: LoginProps = {}) {
       const passHash = await hashPassword(pendingPassword)
       let decryptedSecret = ''
       try {
-        decryptedSecret = await decryptData(pendingClub.twoFactorSecret, passHash)
+        decryptedSecret = await decryptData(pendingClub.two_factor_secret, passHash)
       } catch (decryptErr) {
         console.error("2FA secret decryption failed:", decryptErr)
         setToast({ message: 'Authentication encryption failure. Access denied.', type: 'error' })
@@ -608,30 +609,28 @@ export default function Login({ search }: LoginProps = {}) {
       let userDocId: string = ''
 
       if (cachedUid) {
-        const docRef = doc(db, 'users', cachedUid)
-        const docSnap = await getDoc(docRef)
-        if (docSnap.exists()) {
-          const data = docSnap.data()
-          const registered = data.passkeys || []
+        const { data } = await supabase.from('profiles').select('*').eq('id', cachedUid).maybeSingle()
+        if (data) {
+          const registered = (Array.isArray(data.passkeys) ? data.passkeys : []) as any[]
           const found = registered.find((pk: any) => pk.credentialId === credentialId)
           if (found) {
             matchingUser = data
-            userDocId = docSnap.id
+            userDocId = data.id
           }
         }
       }
 
       if (!matchingUser) {
-        const usersRef = collection(db, 'users')
-        const qSnap = await getDocs(usersRef)
-        for (const userDoc of qSnap.docs) {
-          const data = userDoc.data()
-          const registered = data.passkeys || []
-          const found = registered.find((pk: any) => pk.credentialId === credentialId)
-          if (found) {
-            matchingUser = data
-            userDocId = userDoc.id
-            break
+        const { data: allProfiles } = await supabase.from('profiles').select('*')
+        if (allProfiles) {
+          for (const userDoc of allProfiles) {
+            const registered = (Array.isArray(userDoc.passkeys) ? userDoc.passkeys : []) as any[]
+            const found = registered.find((pk: any) => pk.credentialId === credentialId)
+            if (found) {
+              matchingUser = userDoc
+              userDocId = userDoc.id
+              break
+            }
           }
         }
       }
@@ -654,11 +653,158 @@ export default function Login({ search }: LoginProps = {}) {
     }
   }
 
-  const handleForgotPassword = () => {
-    setToast({
-      message: "Key recovery initiated. We'll send authentication instructions to the club's registered telemetry channel.",
-      type: 'info'
-    })
+  const handleSetPermanentPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPermPassError('')
+    if (!newPermanentPassword || newPermanentPassword.length < 8) {
+      setPermPassError('Password must be at least 8 characters long.')
+      return
+    }
+    if (newPermanentPassword !== confirmPermanentPassword) {
+      setPermPassError('Passwords do not match.')
+      return
+    }
+    if (!firstLoginClub) return
+
+    setIsSettingPermPass(true)
+    try {
+      const newHash = await hashPassword(newPermanentPassword)
+      const { error: updateErr } = await supabase
+        .from('clubs')
+        .update({
+          password_hash: newHash,
+          must_change_password: false,
+        })
+        .eq('id', firstLoginClub.id)
+
+      if (updateErr) throw updateErr
+
+      setFirstLoginClub(null)
+      setPassword('')
+      setNewPermanentPassword('')
+      setConfirmPermanentPassword('')
+      setToast({
+        message: 'Permanent password established! Please sign in using your new credentials.',
+        type: 'success'
+      })
+    } catch (err: any) {
+      console.error('Failed to update permanent password:', err)
+      setPermPassError(err.message || 'Failed to update password. Please try again.')
+    } finally {
+      setIsSettingPermPass(false)
+    }
+  }
+
+  const handleForgotSendOtp = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    setForgotError('')
+    const clean = forgotEmail.trim().toLowerCase()
+    if (!clean || !clean.includes('@')) {
+      setForgotError('Please enter a valid registered email address.')
+      return
+    }
+
+    setIsForgotLoading(true)
+    try {
+      const { data: matched, error: qErr } = await supabase
+        .from('clubs')
+        .select('*')
+        .or(`club_email.ilike.${clean},rep_email.ilike.${clean}`)
+
+      if (qErr || !matched || matched.length === 0) {
+        setForgotError('No registered club found matching this email address.')
+        setIsForgotLoading(false)
+        return
+      }
+
+      setForgotClubDoc(matched[0])
+      const res = await sendEmailOtp(clean, 'Password Reset Authorization')
+      if (res.success) {
+        setForgotStep('otp')
+        setForgotCooldown(60)
+        setToast({ message: `Verification code sent to ${clean}`, type: 'info' })
+      } else {
+        setForgotError(res.message)
+      }
+    } catch (err: any) {
+      console.error('Forgot password OTP send error:', err)
+      setForgotError('Failed to dispatch recovery code. Please retry.')
+    } finally {
+      setIsForgotLoading(false)
+    }
+  }
+
+  const handleForgotVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setForgotError('')
+    if (forgotOtp.length !== 6) {
+      setForgotError('Please enter a 6-digit verification code.')
+      return
+    }
+
+    setIsForgotLoading(true)
+    try {
+      const res = await verifyEmailOtp(forgotEmail, forgotOtp)
+      if (res.success) {
+        setForgotStep('reset')
+      } else {
+        setForgotError(res.message)
+      }
+    } catch (err: any) {
+      console.error('Forgot OTP verify error:', err)
+      setForgotError('Verification failed. Please try again.')
+    } finally {
+      setIsForgotLoading(false)
+    }
+  }
+
+  const handleForgotResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setForgotError('')
+    if (!forgotNewPass || forgotNewPass.length < 8) {
+      setForgotError('New password must be at least 8 characters long.')
+      return
+    }
+    if (forgotNewPass !== forgotConfirmPass) {
+      setForgotError('Passwords do not match.')
+      return
+    }
+    if (!forgotClubDoc) {
+      setForgotError('Session context lost. Please restart password recovery.')
+      return
+    }
+
+    setIsForgotLoading(true)
+    try {
+      const newHash = await hashPassword(forgotNewPass)
+      const { error: updateErr } = await supabase
+        .from('clubs')
+        .update({
+          password_hash: newHash,
+          must_change_password: false,
+        })
+        .eq('id', forgotClubDoc.id)
+
+      if (updateErr) throw updateErr
+
+      setShowForgotPassword(false)
+      setForgotStep('email')
+      setForgotEmail('')
+      setForgotOtp('')
+      setForgotNewPass('')
+      setForgotConfirmPass('')
+      setForgotClubDoc(null)
+      setPassword('')
+      setToast({
+        message: 'Password reset successfully! Please sign in using your new credentials.',
+        type: 'success'
+      })
+    } catch (err: any) {
+      console.error('Failed to reset password:', err)
+      setForgotError(err.message || 'Failed to update password. Please try again.')
+    } finally {
+      setIsForgotLoading(false)
+    }
   }
 
   // Check URL query parameters for 'role' or 'roll'
@@ -693,7 +839,227 @@ export default function Login({ search }: LoginProps = {}) {
     <div className="login-page-container">
       <div className="login-cards-container single-card-view">
         
-        {show2FAVerify ? (
+        {firstLoginClub ? (
+          /* Card: Mandatory First-Access Setup */
+          <div className="login-glass-card">
+            <div className="login-header">
+              <span className="first-login-badge">First-Access Security Protocol</span>
+              <h2 className="login-title">SET PERMANENT PASSWORD</h2>
+              <p className="login-subtitle">
+                Welcome, <strong>{firstLoginClub.club_name}</strong>.<br />
+                Please establish your permanent encrypted password to secure your account.
+              </p>
+            </div>
+
+            <form className="club-login-form" onSubmit={handleSetPermanentPassword}>
+              <div className="input-group">
+                <label className="input-label">New Password</label>
+                <input
+                  type="password"
+                  className="login-input"
+                  placeholder="Minimum 8 characters"
+                  value={newPermanentPassword}
+                  onChange={(e) => {
+                    setNewPermanentPassword(e.target.value)
+                    if (permPassError) setPermPassError('')
+                  }}
+                  autoFocus
+                />
+              </div>
+
+              <div className="input-group">
+                <label className="input-label">Confirm New Password</label>
+                <input
+                  type="password"
+                  className="login-input"
+                  placeholder="Repeat new password"
+                  value={confirmPermanentPassword}
+                  onChange={(e) => {
+                    setConfirmPermanentPassword(e.target.value)
+                    if (permPassError) setPermPassError('')
+                  }}
+                />
+              </div>
+
+              {permPassError && (
+                <div className="login-error-message">
+                  <span>{permPassError}</span>
+                </div>
+              )}
+
+              <button type="submit" className="club-submit-btn" disabled={isSettingPermPass}>
+                {isSettingPermPass ? 'Updating Key...' : 'Save & Re-Login'}
+              </button>
+
+              <button
+                type="button"
+                className="club-register-btn"
+                onClick={() => {
+                  setFirstLoginClub(null)
+                  setNewPermanentPassword('')
+                  setConfirmPermanentPassword('')
+                  setPermPassError('')
+                }}
+                disabled={isSettingPermPass}
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
+        ) : showForgotPassword ? (
+          /* Card: Forgot Password / Key Recovery */
+          <div className="login-glass-card">
+            <div className="login-header">
+              <h2 className="login-title">RECOVER ACCESS KEY</h2>
+              <p className="login-subtitle">
+                {forgotStep === 'email' && 'Enter your registered club or representative email'}
+                {forgotStep === 'otp' && `Enter 6-digit code sent to ${forgotEmail}`}
+                {forgotStep === 'reset' && 'Create your new permanent encrypted password'}
+              </p>
+            </div>
+
+            {forgotStep === 'email' && (
+              <form className="club-login-form" onSubmit={handleForgotSendOtp}>
+                <div className="input-group">
+                  <label className="input-label">Registered Email</label>
+                  <input
+                    type="email"
+                    className="login-input"
+                    placeholder="Official Club or Representative Email"
+                    value={forgotEmail}
+                    onChange={(e) => {
+                      setForgotEmail(e.target.value)
+                      if (forgotError) setForgotError('')
+                    }}
+                    autoFocus
+                  />
+                </div>
+
+                {forgotError && (
+                  <div className="login-error-message">
+                    <span>{forgotError}</span>
+                  </div>
+                )}
+
+                <button type="submit" className="club-submit-btn" disabled={isForgotLoading}>
+                  {isForgotLoading ? 'Sending Verification Code...' : 'Send Verification Code'}
+                </button>
+
+                <button
+                  type="button"
+                  className="club-register-btn"
+                  onClick={() => {
+                    setShowForgotPassword(false)
+                    setForgotStep('email')
+                    setForgotError('')
+                  }}
+                  disabled={isForgotLoading}
+                >
+                  Back to Login
+                </button>
+              </form>
+            )}
+
+            {forgotStep === 'otp' && (
+              <form className="club-login-form" onSubmit={handleForgotVerifyOtp}>
+                <div className="input-group">
+                  <label className="input-label">6-Digit Verification Code</label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    pattern="\d*"
+                    inputMode="numeric"
+                    className="login-input"
+                    placeholder="000000"
+                    style={{ textAlign: 'center', letterSpacing: '8px', fontSize: '20px', fontFamily: 'D-Din-Bold' }}
+                    value={forgotOtp}
+                    onChange={(e) => {
+                      setForgotOtp(e.target.value.replace(/\D/g, ''))
+                      if (forgotError) setForgotError('')
+                    }}
+                    autoFocus
+                  />
+                </div>
+
+                {forgotError && (
+                  <div className="login-error-message">
+                    <span>{forgotError}</span>
+                  </div>
+                )}
+
+                <button type="submit" className="club-submit-btn" disabled={isForgotLoading || forgotOtp.length !== 6}>
+                  {isForgotLoading ? 'Verifying Code...' : 'Verify Code'}
+                </button>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
+                  <button
+                    type="button"
+                    className="forgot-password-btn"
+                    disabled={forgotCooldown > 0 || isForgotLoading}
+                    onClick={() => handleForgotSendOtp()}
+                    style={{ padding: 0, background: 'none', border: 'none', fontSize: '11.5px', color: 'rgba(252,254,237,0.7)', cursor: 'pointer' }}
+                  >
+                    {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : 'Resend Code'}
+                  </button>
+                  <button
+                    type="button"
+                    className="forgot-password-btn"
+                    onClick={() => {
+                      setForgotStep('email')
+                      setForgotError('')
+                    }}
+                    style={{ padding: 0, background: 'none', border: 'none', fontSize: '11.5px', color: 'rgba(252,254,237,0.7)', cursor: 'pointer' }}
+                  >
+                    Change Email
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {forgotStep === 'reset' && (
+              <form className="club-login-form" onSubmit={handleForgotResetPassword}>
+                <div className="input-group">
+                  <label className="input-label">New Password</label>
+                  <input
+                    type="password"
+                    className="login-input"
+                    placeholder="Minimum 8 characters"
+                    value={forgotNewPass}
+                    onChange={(e) => {
+                      setForgotNewPass(e.target.value)
+                      if (forgotError) setForgotError('')
+                    }}
+                    autoFocus
+                  />
+                </div>
+
+                <div className="input-group">
+                  <label className="input-label">Confirm New Password</label>
+                  <input
+                    type="password"
+                    className="login-input"
+                    placeholder="Repeat new password"
+                    value={forgotConfirmPass}
+                    onChange={(e) => {
+                      setForgotConfirmPass(e.target.value)
+                      if (forgotError) setForgotError('')
+                    }}
+                  />
+                </div>
+
+                {forgotError && (
+                  <div className="login-error-message">
+                    <span>{forgotError}</span>
+                  </div>
+                )}
+
+                <button type="submit" className="club-submit-btn" disabled={isForgotLoading}>
+                  {isForgotLoading ? 'Updating Access Key...' : 'Update Password & Sign In'}
+                </button>
+              </form>
+            )}
+          </div>
+        ) : show2FAVerify ? (
           /* 2FA Verification Card (User & Club) */
           <div className="login-glass-card">
             <div className="login-header">
@@ -744,11 +1110,73 @@ export default function Login({ search }: LoginProps = {}) {
               </button>
             </form>
           </div>
+        ) : showUserEmailOtpVerify ? (
+          /* Card: New User Email OTP Verification Gateway */
+          <div className="login-glass-card public-login">
+            <div className="login-header">
+              <Logo3D className="login-logo" alt="ISAAC Logo" />
+              <h2 className="login-title">VERIFY EMAIL</h2>
+              <p className="login-subtitle">
+                A 6-digit verification code was transmitted to<br />
+                <strong style={{ color: '#fcfeed' }}>{pendingNewUser?.email}</strong>
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', marginTop: '12px' }}>
+              <CodeSlots
+                length={6}
+                value={userOtpCode}
+                onChange={(val) => {
+                  setUserOtpCode(val)
+                  setUserOtpStatus('idle')
+                  setUserOtpError('')
+                }}
+                onComplete={(val) => handleVerifyUserOtp(val)}
+                status={userOtpStatus}
+                digitColor="#050608"
+              />
+
+              {userOtpError && (
+                <div className="login-error-message" style={{ width: '100%', textAlign: 'center' }}>
+                  <span>{userOtpError}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                className="club-submit-btn"
+                style={{ width: '100%', marginTop: '6px' }}
+                onClick={() => handleVerifyUserOtp(userOtpCode)}
+                disabled={userOtpCode.length !== 6 || isVerifyingUserOtp}
+              >
+                {isVerifyingUserOtp ? 'Verifying Code...' : 'Verify & Continue to Onboarding'}
+              </button>
+
+              <div className="otp-actions-row">
+                <button
+                  type="button"
+                  className="otp-action-link"
+                  onClick={handleResendUserOtp}
+                  disabled={userOtpCooldown > 0 || isSendingUserOtp}
+                >
+                  {userOtpCooldown > 0 ? `Resend code in ${userOtpCooldown}s` : 'Resend Code'}
+                </button>
+
+                <button
+                  type="button"
+                  className="otp-action-link cancel-link"
+                  onClick={handleCancelUserOtp}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
         ) : !isClubMode ? (
           /* Card 1: Public Gateway (User Portal) */
           <div className="login-glass-card public-login">
             <div className="login-header">
-              <img src="/logo/ISAAC logo.png" alt="ISAAC Logo" className="login-logo" />
+              <Logo3D className="login-logo" alt="ISAAC Logo" />
               <h2 className="login-title">PUBLIC GATEWAY</h2>
               <p className="login-subtitle">Connect with Google or GitHub credentials</p>
             </div>
@@ -789,20 +1217,43 @@ export default function Login({ search }: LoginProps = {}) {
           /* Card 2: Club Deck / Management Access */
           <div className="login-glass-card club-login">
             <div className="login-header">
-              <img src="/logo/ISAAC logo.png" alt="ISAAC Logo" className="login-logo" />
+              <Logo3D className="login-logo" alt="ISAAC Logo" />
               <h2 className="login-title">CLUB DECK</h2>
               <p className="login-subtitle">Sign in with club management credentials</p>
             </div>
+
+            {registrationNotice && (
+              <div style={{
+                background: 'rgba(34, 197, 94, 0.08)',
+                border: '1px solid rgba(34, 197, 94, 0.35)',
+                borderRadius: '6px',
+                padding: '12px 14px',
+                marginBottom: '16px',
+                color: '#fcfeed',
+                fontSize: '12.5px',
+                lineHeight: '1.5'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#4ade80', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <span>✦</span>
+                  <span>CREDENTIALS TRANSMITTED</span>
+                </div>
+                <span>{registrationNotice}</span>
+              </div>
+            )}
 
             <form className="club-login-form" onSubmit={handleClubSubmit}>
               <div className="input-group">
                 <label className="input-label">Username</label>
                 <input
                   type="text"
-                  className={`login-input ${isErrorShake ? 'shake-animation' : ''} ${(error || (toast && toast.type === 'error')) ? 'error-border' : ''}`}
+                  className={`login-input ${isErrorShake && (!username.trim() || clubUnregistered) ? 'shake-animation' : ''} ${clubUnregistered ? 'error-border' : ''}`}
                   placeholder="Club Identifier"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value)
+                    if (clubUnregistered) setClubUnregistered(false)
+                  }}
+                  autoFocus
                 />
               </div>
 
@@ -810,25 +1261,36 @@ export default function Login({ search }: LoginProps = {}) {
                 <label className="input-label">Password</label>
                 <input
                   type="password"
-                  className={`login-input ${isErrorShake ? 'shake-animation' : ''} ${(error || (toast && toast.type === 'error')) ? 'error-border' : ''}`}
+                  className={`login-input ${isErrorShake && (!password.trim() || (!clubUnregistered && showForgotPassword)) ? 'shake-animation' : ''} ${(showForgotPassword || (toast && toast.type === 'error' && !clubUnregistered && username.trim())) ? 'error-border' : ''}`}
                   placeholder="Access Key"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
 
-              {showForgotPassword && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', marginBottom: '10px' }}>
-                  <button 
-                    type="button" 
-                    className="forgot-password-btn" 
-                    onClick={handleForgotPassword}
-                    style={{ padding: 0, background: 'none', border: 'none' }}
-                  >
-                    Forgot Password?
-                  </button>
+              {clubUnregistered && (
+                <div className="club-unregistered-alert">
+                  <div className="club-unregistered-text">
+                    This club is not registered, please register your club.
+                  </div>
                 </div>
               )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', marginBottom: '4px' }}>
+                <button 
+                  type="button" 
+                  className="forgot-password-btn" 
+                  onClick={() => {
+                    setShowForgotPassword(true)
+                    setForgotStep('email')
+                    setForgotEmail(username.includes('@') ? username : '')
+                    setForgotError('')
+                  }}
+                  style={{ padding: 0, background: 'none', border: 'none', color: 'rgba(252,254,237,0.75)', cursor: 'pointer', fontSize: '11.5px' }}
+                >
+                  Forgot Password?
+                </button>
+              </div>
 
               <button type="submit" className="club-submit-btn" disabled={isLoading}>
                 {isLoading ? 'Signing In...' : 'Sign In'}

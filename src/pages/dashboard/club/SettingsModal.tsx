@@ -2,9 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import * as maptilersdk from '@maptiler/sdk'
 import '@maptiler/sdk/dist/maptiler-sdk.css'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
-import { ref, uploadString, getDownloadURL } from 'firebase/storage'
-import { db, storage } from '../../../firebase'
+import { supabase } from '../../../supabase'
 import Dropdown from '../../../components/dropdown/Dropdown'
 import ImageCropper from '../../../components/image-cropper/ImageCropper'
 import QRCode from 'qrcode'
@@ -19,6 +17,7 @@ import {
   base64ToArrayBuffer
 } from '../../../utils/security'
 import Toast, { type ToastType } from '../../../components/toast/Toast'
+import { deleteClubAccount } from '../../../services/clubAccountService'
 import './SettingsModal.css'
 
 interface SettingsModalProps {
@@ -73,9 +72,11 @@ const parseSocialUsername = (val: string, platform: string): string => {
   return path
 }
 
-export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }: SettingsModalProps) {
+export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onSaveSuccess }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState('Profile')
   const [loading, setLoading] = useState(true)
+  // Resolved club row id (prop may be empty right after onboarding / hard refresh)
+  const [clubId, setClubId] = useState(clubIdProp)
   const [isSaving, setIsSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -180,6 +181,56 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
   const [isVerifyingDeletePassword, setIsVerifyingDeletePassword] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null)
 
+  // Danger Zone / Account Deletion states
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false)
+  const [deleteAccountPassword, setDeleteAccountPassword] = useState('')
+  const [deleteConfirmPhrase, setDeleteConfirmPhrase] = useState('')
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState('')
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setDeleteAccountError('')
+
+    const targetId = clubId || localStorage.getItem('isaac_club_id') || ''
+    if (!targetId) {
+      setDeleteAccountError('Club identification missing. Please refresh and try again.')
+      return
+    }
+
+    if (!deleteAccountPassword.trim()) {
+      setDeleteAccountError('Please enter your account password.')
+      return
+    }
+
+    const expectedPhrase = `delete ${clubUsername.trim() || 'club'}`
+    if (deleteConfirmPhrase.trim().toLowerCase() !== expectedPhrase.toLowerCase()) {
+      setDeleteAccountError(`Confirmation phrase must be exactly "${expectedPhrase}".`)
+      return
+    }
+
+    setIsDeletingAccount(true)
+    try {
+      const res = await deleteClubAccount(targetId, deleteAccountPassword)
+      if (res.success) {
+        setToast({
+          message: 'Club account and all associated onboarding records were permanently wiped.',
+          type: 'success'
+        })
+        setShowDeleteAccountModal(false)
+        setTimeout(() => {
+          window.location.href = '/'
+        }, 900)
+      } else {
+        setDeleteAccountError(res.message)
+      }
+    } catch (err: any) {
+      setDeleteAccountError(err.message || 'Failed to complete deletion.')
+    } finally {
+      setIsDeletingAccount(false)
+    }
+  }
+
   // Real-time verification of current password with debounce
   useEffect(() => {
     if (!currentPassword) {
@@ -250,24 +301,24 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
 
     try {
       setIsResetting(true)
-      const docRef = doc(db, 'clubs', clubId)
       const hashedNew = await hashPassword(newPassword.trim())
 
       // If 2FA is active, we must decrypt with old credentials and re-encrypt with new ones
-      const docSnap = await getDoc(docRef)
-      const data = docSnap.data()
+      const { data } = await supabase.from('clubs').select('*').eq('id', clubId).maybeSingle()
 
-      if (data && data.twoFactorEnabled && data.twoFactorSecret) {
+      if (data && data.two_factor_enabled && data.two_factor_secret) {
         const oldPassHash = dbPassword.length === 64 ? dbPassword : await hashPassword(currentPassword)
-        const decryptedSecret = await decryptData(data.twoFactorSecret, oldPassHash)
+        const decryptedSecret = await decryptData(data.two_factor_secret, oldPassHash)
         const reEncryptedSecret = await encryptData(decryptedSecret, hashedNew)
 
-        await setDoc(docRef, {
-          password: hashedNew,
-          twoFactorSecret: reEncryptedSecret
-        }, { merge: true })
+        const { error: pwErr } = await supabase.from('clubs').update({
+          password_hash: hashedNew,
+          two_factor_secret: reEncryptedSecret
+        }).eq('id', clubId)
+        if (pwErr) throw pwErr
       } else {
-        await setDoc(docRef, { password: hashedNew }, { merge: true })
+        const { error: pwErr } = await supabase.from('clubs').update({ password_hash: hashedNew }).eq('id', clubId)
+        if (pwErr) throw pwErr
       }
 
       setDbPassword(hashedNew)
@@ -322,12 +373,11 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
     setIsEnabling2FA(true)
 
     try {
-      // 1. Ensure password is hashed in Firestore
+      // 1. Ensure password is hashed in Supabase
       let passHash = dbPassword
       if (!dbPassword || dbPassword.length !== 64) {
         passHash = await hashPassword(twoFactorPassword)
-        const docRef = doc(db, 'clubs', clubId)
-        await setDoc(docRef, { password: passHash }, { merge: true })
+        await supabase.from('clubs').update({ password_hash: passHash }).eq('id', clubId)
         setDbPassword(passHash)
       }
 
@@ -376,11 +426,10 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
       const passHash = dbPassword || await hashPassword(twoFactorPassword)
       const encryptedSecret = await encryptData(twoFactorSecret, passHash)
 
-      const docRef = doc(db, 'clubs', clubId)
-      await setDoc(docRef, {
-        twoFactorEnabled: true,
-        twoFactorSecret: encryptedSecret
-      }, { merge: true })
+      await supabase.from('clubs').update({
+        two_factor_enabled: true,
+        two_factor_secret: encryptedSecret
+      }).eq('id', clubId)
 
       setTwoFactorEnabled(true)
       setToast({ message: 'Two-factor authentication has been successfully enabled on your account!', type: 'success' })
@@ -426,11 +475,10 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
     setIsDisabling2FA(true)
 
     try {
-      const docRef = doc(db, 'clubs', clubId)
-      await setDoc(docRef, {
-        twoFactorEnabled: false,
-        twoFactorSecret: null
-      }, { merge: true })
+      await supabase.from('clubs').update({
+        two_factor_enabled: false,
+        two_factor_secret: null
+      }).eq('id', clubId)
 
       setTwoFactorEnabled(false)
       setToast({ message: 'Two-factor authentication has been disabled.', type: 'success' })
@@ -538,8 +586,7 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
         }
       ]
 
-      const docRef = doc(db, 'clubs', clubId)
-      await setDoc(docRef, { passkeys: updatedPasskeys }, { merge: true })
+      await supabase.from('clubs').update({ passkeys: updatedPasskeys }).eq('id', clubId)
 
       setPasskeys(updatedPasskeys)
       setToast({ message: `Successfully registered passkey "${name}"!`, type: 'success' })
@@ -554,8 +601,7 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
   const executePasskeyDeletion = async (credentialId: string) => {
     try {
       const updatedPasskeys = passkeys.filter((pk: any) => pk.credentialId !== credentialId)
-      const docRef = doc(db, 'clubs', clubId)
-      await setDoc(docRef, { passkeys: updatedPasskeys }, { merge: true })
+      await supabase.from('clubs').update({ passkeys: updatedPasskeys }).eq('id', clubId)
       setPasskeys(updatedPasskeys)
       setToast({ message: "Passkey removed successfully.", type: 'success' })
     } catch (err: any) {
@@ -669,46 +715,62 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
   const [isResolvingAddress, setIsResolvingAddress] = useState(false)
   const [geocodingError, setGeocodingError] = useState<string | null>(null)
 
-  // Fetch full club data from Firestore when modal opens
+  // Fetch full club data from Supabase when modal opens
   useEffect(() => {
-    if (!isOpen || !clubId) return
+    if (!isOpen) return
 
     const loadFullClubData = async () => {
       try {
         setLoading(true)
-        const docRef = doc(db, 'clubs', clubId)
-        const docSnap = await getDoc(docRef)
+        const idToUse = clubIdProp || localStorage.getItem('isaac_club_id') || ''
+        const usernameToUse = (localStorage.getItem('isaac_username') || '').trim().toLowerCase()
 
-        if (docSnap.exists()) {
-          const data = docSnap.data()
-          setClubName(data.clubName || '')
+        if (!idToUse && !usernameToUse) {
+          setToast({ message: 'Club session not found. Please log in again.', type: 'error' })
+          return
+        }
+
+        let query = supabase.from('clubs').select('*')
+        query = idToUse ? query.eq('id', idToUse) : query.ilike('username', usernameToUse)
+        const { data, error } = await query.maybeSingle()
+
+        if (error) {
+          console.error("Error loading club details from Supabase:", error)
+          setToast({ message: 'Failed to load club details. Please retry.', type: 'error' })
+          return
+        }
+
+        if (data) {
+          setClubId(data.id)
+          localStorage.setItem('isaac_club_id', data.id)
+          setClubName(data.club_name || '')
           setClubCollege(data.institution || '')
-          setClubEstYear(data.estYear || '')
+          setClubEstYear(data.est_year || '')
           setClubUsername(data.username || '')
           setClubLogo(data.logo || null)
           setClubBanner(data.banner || null)
-          setDbPassword(data.password || '')
-          setTwoFactorEnabled(data.twoFactorEnabled || false)
-          setPasskeys(data.passkeys || [])
+          setDbPassword(data.password_hash || '')
+          setTwoFactorEnabled(data.two_factor_enabled || false)
+          setPasskeys(Array.isArray(data.passkeys) ? (data.passkeys as any[]) : [])
 
-          setRepFirstName(data.repFirstName || '')
-          setRepMiddleName(data.repMiddleName || '')
-          setRepLastName(data.repLastName || '')
-          setRepDesignation(data.repDesignation || '')
-          setRepCustomDesignation(data.repCustomDesignation || '')
-          setRepEmail(data.repEmail || '')
-          setRepPhone(data.repPhone || '')
+          setRepFirstName(data.rep_first_name || '')
+          setRepMiddleName(data.rep_middle_name || '')
+          setRepLastName(data.rep_last_name || '')
+          setRepDesignation(data.rep_designation || '')
+          setRepCustomDesignation(data.rep_custom_designation || '')
+          setRepEmail(data.rep_email || '')
+          setRepPhone(data.rep_phone || '')
 
           if (data.country) {
-            const countryMatch = COUNTRIES.find(c => c.name.toLowerCase() === data.country.toLowerCase())
+            const countryMatch = COUNTRIES.find(c => c.name.toLowerCase() === data.country?.toLowerCase())
             if (countryMatch) setRepCountry(countryMatch)
           }
 
-          setClubEmail(data.clubEmail || '')
+          setClubEmail(data.club_email || '')
           setClubAddress(data.address || '')
           setClubCity(data.city || '')
           setClubState(data.state || '')
-          setClubZip(data.zipCode || '')
+          setClubZip(data.zip_code || '')
 
           setClubLat(data.latitude || 20.5937)
           setClubLng(data.longitude || 78.9629)
@@ -723,7 +785,7 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
 
           setClubDescription(data.description || '')
           setClubActivities(data.activities || [])
-          setClubCustomActivity(data.customActivity || '')
+          setClubCustomActivity(data.custom_activity || '')
         }
       } catch (err) {
         console.error("Error loading full club details:", err)
@@ -733,7 +795,7 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
     }
 
     loadFullClubData()
-  }, [isOpen, clubId])
+  }, [isOpen, clubIdProp])
 
   // Initialize Map container when modal completes data loading
   useEffect(() => {
@@ -883,56 +945,96 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
       let logoUrl = clubLogo
       let bannerUrl = clubBanner
 
+      const safeUsername = (clubUsername.trim() || localStorage.getItem('isaac_username') || 'club').replace(/[^a-zA-Z0-9_-]/g, '_')
+
       // Upload files if updated locally (starts with data:image/)
       if (clubLogo && clubLogo.startsWith('data:image/')) {
-        const logoRef = ref(storage, `clubs/${clubUsername}/logo.png`)
-        await uploadString(logoRef, clubLogo, 'data_url')
-        logoUrl = await getDownloadURL(logoRef)
+        try {
+          const res = await fetch(clubLogo)
+          const blob = await res.blob()
+          const path = `logos/${safeUsername}-${Date.now()}.png`
+          const { error: upErr } = await supabase.storage.from('club-assets').upload(path, blob, {
+            upsert: true,
+            contentType: blob.type || 'image/png'
+          })
+          if (upErr) throw upErr
+          const { data: pubData } = supabase.storage.from('club-assets').getPublicUrl(path)
+          logoUrl = pubData.publicUrl
+        } catch (imgErr) {
+          console.error("Logo upload failed:", imgErr)
+          setToast({ message: "Failed to upload club logo. Please try again.", type: 'error' })
+          setIsSaving(false)
+          return
+        }
       }
 
       if (clubBanner && clubBanner.startsWith('data:image/')) {
-        const bannerRef = ref(storage, `clubs/${clubUsername}/banner.png`)
-        await uploadString(bannerRef, clubBanner, 'data_url')
-        bannerUrl = await getDownloadURL(bannerRef)
+        try {
+          const res = await fetch(clubBanner)
+          const blob = await res.blob()
+          const path = `banners/${safeUsername}-${Date.now()}.png`
+          const { error: upErr } = await supabase.storage.from('club-assets').upload(path, blob, {
+            upsert: true,
+            contentType: blob.type || 'image/png'
+          })
+          if (upErr) throw upErr
+          const { data: pubData } = supabase.storage.from('club-assets').getPublicUrl(path)
+          bannerUrl = pubData.publicUrl
+        } catch (imgErr) {
+          console.error("Banner upload failed:", imgErr)
+          setToast({ message: "Failed to upload club banner. Please try again.", type: 'error' })
+          setIsSaving(false)
+          return
+        }
       }
 
-      const docRef = doc(db, 'clubs', clubId)
-      const updatedDoc = {
-        clubName: clubName.trim(),
-        institution: clubCollege.trim(),
-        shortName: clubName.trim(),
-        estYear: clubEstYear.trim(),
-        username: clubUsername.trim(),
-        logo: logoUrl,
-        banner: bannerUrl,
-        repFirstName: repFirstName.trim(),
-        repMiddleName: repMiddleName.trim(),
-        repLastName: repLastName.trim(),
-        repDesignation: repDesignation,
-        repCustomDesignation: repCustomDesignation.trim(),
-        repEmail: repEmail, // read only
-        repPhone: repPhone.trim(),
-        country: repCountry.name,
-        clubEmail: clubEmail.trim(),
-        address: clubAddress.trim(),
-        city: clubCity.trim(),
-        state: clubState,
-        zipCode: clubZip.trim(),
-        latitude: Number(clubLat) || 0,
-        longitude: Number(clubLng) || 0,
-        website: socialWebsite.trim(),
-        instagram: socialInstagram.trim(),
-        linkedin: socialLinkedIn.trim(),
-        youtube: socialYouTube.trim(),
-        facebook: socialFacebook.trim(),
-        discord: socialDiscord.trim(),
-        github: socialGitHub.trim(),
-        description: clubDescription.trim(),
-        activities: clubActivities,
-        customActivity: clubCustomActivity.trim(),
+      const targetId = clubId || localStorage.getItem('isaac_club_id') || ''
+      let updateQuery = supabase
+        .from('clubs')
+        .update({
+          club_name: clubName.trim(),
+          institution: clubCollege.trim(),
+          short_name: clubName.trim(),
+          est_year: clubEstYear.trim(),
+          username: clubUsername.trim(),
+          logo: logoUrl,
+          banner: bannerUrl,
+          rep_first_name: repFirstName.trim(),
+          rep_middle_name: repMiddleName.trim(),
+          rep_last_name: repLastName.trim(),
+          rep_designation: repDesignation,
+          rep_custom_designation: repCustomDesignation.trim(),
+          rep_email: repEmail, // read only
+          rep_phone: repPhone.trim(),
+          country: repCountry.name,
+          club_email: clubEmail.trim(),
+          address: clubAddress.trim(),
+          city: clubCity.trim(),
+          state: clubState,
+          zip_code: clubZip.trim(),
+          latitude: Number(clubLat) || 0,
+          longitude: Number(clubLng) || 0,
+          website: socialWebsite.trim(),
+          instagram: socialInstagram.trim(),
+          linkedin: socialLinkedIn.trim(),
+          youtube: socialYouTube.trim(),
+          facebook: socialFacebook.trim(),
+          discord: socialDiscord.trim(),
+          github: socialGitHub.trim(),
+          description: clubDescription.trim(),
+          activities: clubActivities,
+          custom_activity: clubCustomActivity.trim(),
+        })
+
+      if (targetId) {
+        updateQuery = updateQuery.eq('id', targetId)
+      } else {
+        updateQuery = updateQuery.ilike('username', safeUsername)
       }
 
-      await setDoc(docRef, updatedDoc, { merge: true })
+      const { error: updateErr } = await updateQuery
+
+      if (updateErr) throw updateErr
 
       // Synchronize client local storage values
       localStorage.setItem('isaac_fullname', clubName.trim())
@@ -958,31 +1060,6 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
     } finally {
       setIsSaving(false)
     }
-  }
-  // Reference features currently on hold to bypass unused compiler checks
-  if (false) {
-    console.log(
-      twoFactorEnabled,
-      twoFactorSetupStep,
-      showTwoFactorPassword,
-      setShowTwoFactorPassword,
-      twoFactorPasswordValid,
-      twoFactorQR,
-      twoFactorError,
-      twoFactorSuccess,
-      isEnabling2FA,
-      isDisabling2FA,
-      showCopySuccess,
-      showDisableVerify,
-      isRegisteringPasskey,
-      handleInitiate2FA,
-      handleVerifyPasswordFor2FA,
-      handleEnable2FA,
-      handleDisable2FA,
-      handleRegisterPasskey,
-      handleDeletePasskey,
-      handleCopySecretToClipboard
-    )
   }
   if (!isOpen) return null
 
@@ -1036,18 +1113,24 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
                 <path d="M9 11l2 2 4-4" />
               </svg>
               Security & Passkeys
-              <span className="coming-soon-badge" style={{
-                marginLeft: 'auto',
-                fontSize: '10px',
-                background: 'rgba(234, 179, 8, 0.15)',
-                color: '#eab308',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                border: '1px solid rgba(234, 179, 8, 0.3)',
-                fontFamily: 'D-Din',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px'
-              }}>Soon</span>
+            </button>
+            <button
+              className={`settings-menu-item settings-menu-item--danger ${activeTab === 'DangerZone' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('DangerZone')
+                setDeleteAccountError('')
+                setDeleteAccountPassword('')
+                setDeleteConfirmPhrase('')
+                setShowDeleteAccountModal(false)
+              }}
+            >
+              <svg className="settings-menu-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+              Delete Account
             </button>
           </div>
         </div>
@@ -1056,7 +1139,15 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
         <div className="settings-modal-content-panel">
           <div className="settings-content-header">
             <h2 className="settings-content-title">
-              {activeTab === 'Profile' ? 'Edit Profile' : activeTab === 'Password' ? 'Password Reset' : activeTab === 'TwoFactor' ? 'Security & Passkeys' : 'Settings'}
+              {activeTab === 'Profile'
+                ? 'Edit Profile'
+                : activeTab === 'Password'
+                ? 'Password Reset'
+                : activeTab === 'TwoFactor'
+                ? 'Security & Passkeys'
+                : activeTab === 'DangerZone'
+                ? 'Danger Zone'
+                : 'Settings'}
             </h2>
           </div>
 
@@ -1610,6 +1701,9 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
 
                 <div className="settings-form-group">
                   <label className="settings-form-label">Current Password *</label>
+                  {!dbPassword && (
+                    <span className="settings-field-hint">No password set yet — use your registered representative phone number.</span>
+                  )}
                   <div className="password-input-wrapper">
                     <input
                       type={showCurrentPassword ? "text" : "password"}
@@ -1770,88 +1864,271 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
                   </button>
                 </div>
               </form>
-            ) : (
-              <div className="settings-twofactor-panel" style={{ textAlign: 'center', padding: '40px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' }}>
-                <div className="coming-soon-shield-glow" style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: '80px',
-                  height: '80px',
-                  borderRadius: '50%',
-                  background: 'rgba(234, 179, 8, 0.05)',
-                  color: '#eab308',
-                  border: '1px solid rgba(234, 179, 8, 0.2)',
-                  boxShadow: '0 0 20px rgba(234, 179, 8, 0.15)',
-                  marginBottom: '8px'
-                }}>
-                  <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    <circle cx="12" cy="11" r="3" />
-                    <path d="M12 14v4" />
-                  </svg>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <span style={{
-                    fontSize: '10px',
-                    color: '#eab308',
-                    fontFamily: 'D-Din',
-                    textTransform: 'uppercase',
-                    letterSpacing: '2px',
-                    fontWeight: 'bold',
-                    background: 'rgba(234, 179, 8, 0.1)',
-                    padding: '4px 10px',
-                    borderRadius: '20px',
-                    width: 'fit-content',
-                    margin: '0 auto'
-                  }}>Under Development</span>
-                  <h3 style={{ fontSize: '18px', fontFamily: 'D-Din', color: '#fcfeed', textTransform: 'uppercase', letterSpacing: '1px', marginTop: '8px' }}>
-                    Multi-Factor Authentication
-                  </h3>
-                </div>
-                <p style={{
-                  fontSize: '13.5px',
-                  color: 'rgba(252, 254, 237, 0.6)',
-                  lineHeight: '1.6',
-                  maxWidth: '460px',
-                  margin: '0 auto'
-                }}>
-                  Enhanced cryptographic security protocols, including hardware-backed biometrics (FIDO2 / WebAuthn Passkeys) and Two-Factor Authentication (TOTP), are currently on hold. These features will be activated in a subsequent release to safeguard club administration gateways.
-                </p>
-
-                <div className="coming-soon-roadmap" style={{
-                  width: '100%',
-                  maxWidth: '420px',
-                  background: 'rgba(240, 240, 250, 0.02)',
-                  border: '1px solid rgba(240, 240, 250, 0.05)',
-                  borderRadius: '8px',
-                  padding: '16px 20px',
-                  marginTop: '12px',
-                  textAlign: 'left',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '12px'
-                }}>
-                  <span style={{ fontSize: '11px', color: '#fcfeed', fontFamily: 'D-Din', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                    Security Roadmap
-                  </span>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#22c55e' }}>
-                      <span>✔</span>
-                      <span style={{ color: 'rgba(252, 254, 237, 0.8)' }}>PBKDF2 Password Hashing & Verification</span>
+            ) : activeTab === 'TwoFactor' ? (
+              <div className="security-panel">
+                {/* ── Two-Factor Authentication ── */}
+                <section className="security-card">
+                  <div className="security-card-header">
+                    <div className="security-card-heading">
+                      <h3 className="security-card-title">Two-Factor Authentication</h3>
+                      <p className="security-card-desc">
+                        Require a 6-digit code from an authenticator app (Google Authenticator, Authy, 1Password) on every club login.
+                      </p>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#eab308' }}>
-                      <span>⟳</span>
-                      <span style={{ color: 'rgba(252, 254, 237, 0.8)' }}>Two-Factor Authentication (TOTP app sync) — <span style={{ fontStyle: 'italic', opacity: 0.7 }}>Soon</span></span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#eab308' }}>
-                      <span>⟳</span>
-                      <span style={{ color: 'rgba(252, 254, 237, 0.8)' }}>Hardware-backed Biometrics (Passkeys) — <span style={{ fontStyle: 'italic', opacity: 0.7 }}>Soon</span></span>
-                    </div>
+                    <span className={`security-status-pill ${twoFactorEnabled ? 'on' : 'off'}`}>
+                      {twoFactorEnabled ? 'Enabled' : 'Disabled'}
+                    </span>
                   </div>
+
+                  {twoFactorEnabled ? (
+                    showDisableVerify ? (
+                      <form className="security-inline-form" onSubmit={handleDisable2FA}>
+                        <label className="settings-form-label" htmlFor="twofa-disable-password">Confirm Password to Disable *</label>
+                        <div className="password-input-wrapper">
+                          <input
+                            id="twofa-disable-password"
+                            type={showTwoFactorPassword ? 'text' : 'password'}
+                            className={`settings-form-input ${is2FAShake ? 'shake-animation' : ''} ${twoFactorPasswordValid === false ? 'error-border' : ''}`}
+                            placeholder="Enter current password"
+                            value={twoFactorPassword}
+                            onChange={(e) => setTwoFactorPassword(e.target.value)}
+                            autoFocus
+                            required
+                          />
+                          <button type="button" className="password-toggle-btn" onClick={() => setShowTwoFactorPassword(!showTwoFactorPassword)} aria-label="Toggle password visibility">
+                            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
+                        </div>
+                        <div className="security-actions">
+                          <button
+                            type="button"
+                            className="settings-btn settings-btn-cancel"
+                            onClick={() => { setShowDisableVerify(false); setTwoFactorPassword(''); setTwoFactorPasswordValid(null) }}
+                          >
+                            Cancel
+                          </button>
+                          <button type="submit" className="settings-btn settings-btn-danger" disabled={isDisabling2FA}>
+                            {isDisabling2FA ? 'Disabling...' : 'Disable 2FA'}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="security-actions">
+                        <button
+                          type="button"
+                          className="settings-btn settings-btn-danger"
+                          onClick={() => { setShowDisableVerify(true); setTwoFactorPassword(''); setTwoFactorPasswordValid(null) }}
+                        >
+                          Disable 2FA
+                        </button>
+                      </div>
+                    )
+                  ) : twoFactorSetupStep === 'idle' ? (
+                    <div className="security-actions">
+                      <button type="button" className="settings-btn settings-btn-save" onClick={handleInitiate2FA}>
+                        Set Up 2FA
+                      </button>
+                    </div>
+                  ) : twoFactorSetupStep === 'verify_password' ? (
+                    <form className="security-inline-form" onSubmit={handleVerifyPasswordFor2FA}>
+                      <label className="settings-form-label" htmlFor="twofa-verify-password">Confirm Current Password *</label>
+                      {!dbPassword && (
+                        <span className="settings-field-hint">No password set yet — use your registered representative phone number.</span>
+                      )}
+                      <div className="password-input-wrapper">
+                        <input
+                          id="twofa-verify-password"
+                          type={showTwoFactorPassword ? 'text' : 'password'}
+                          className={`settings-form-input ${is2FAShake ? 'shake-animation' : ''} ${twoFactorPasswordValid === false ? 'error-border' : ''}`}
+                          placeholder="Enter current password"
+                          value={twoFactorPassword}
+                          onChange={(e) => setTwoFactorPassword(e.target.value)}
+                          autoFocus
+                          required
+                        />
+                        <button type="button" className="password-toggle-btn" onClick={() => setShowTwoFactorPassword(!showTwoFactorPassword)} aria-label="Toggle password visibility">
+                          <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                            <circle cx="12" cy="12" r="3" />
+                          </svg>
+                        </button>
+                      </div>
+                      <div className="security-actions">
+                        <button type="button" className="settings-btn settings-btn-cancel" onClick={() => { setTwoFactorSetupStep('idle'); setTwoFactorPassword('') }}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="settings-btn settings-btn-save" disabled={isEnabling2FA}>
+                          {isEnabling2FA ? 'Generating...' : 'Continue'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form className="security-inline-form" onSubmit={handleEnable2FA}>
+                      <div className="security-qr-row">
+                        {twoFactorQR && <img src={twoFactorQR} alt="Authenticator setup QR code" className="security-qr-img" />}
+                        <ol className="security-qr-steps">
+                          <li>Scan the QR code with your authenticator app.</li>
+                          <li>
+                            Or enter this key manually:
+                            <button type="button" className="security-secret-chip" onClick={handleCopySecretToClipboard}>
+                              <code>{twoFactorSecret}</code>
+                              <span>{showCopySuccess ? 'Copied' : 'Copy'}</span>
+                            </button>
+                          </li>
+                          <li>Enter the 6-digit code shown in the app below.</li>
+                        </ol>
+                      </div>
+                      <input
+                        id="twofa-token"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        className={`settings-form-input security-otp-input ${is2FAShake ? 'shake-animation' : ''}`}
+                        placeholder="000000"
+                        value={twoFactorToken}
+                        onChange={(e) => setTwoFactorToken(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        autoFocus
+                        required
+                      />
+                      <div className="security-actions">
+                        <button
+                          type="button"
+                          className="settings-btn settings-btn-cancel"
+                          onClick={() => { setTwoFactorSetupStep('idle'); setTwoFactorSecret(''); setTwoFactorQR(''); setTwoFactorToken('') }}
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" className="settings-btn settings-btn-save" disabled={isEnabling2FA || twoFactorToken.length !== 6}>
+                          {isEnabling2FA ? 'Verifying...' : 'Verify & Enable'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                  {twoFactorError && <span className="settings-error-text">{twoFactorError}</span>}
+                  {twoFactorSuccess && <span className="settings-success-text">{twoFactorSuccess}</span>}
+                </section>
+
+                {/* ── Passkeys ── */}
+                <section className="security-card">
+                  <div className="security-card-header">
+                    <div className="security-card-heading">
+                      <h3 className="security-card-title">Passkeys</h3>
+                      <p className="security-card-desc">
+                        Sign in with Face ID, Touch ID, Windows Hello or a hardware key instead of typing your password. Up to 3 devices.
+                      </p>
+                    </div>
+                    <span className={`security-status-pill ${passkeys.length > 0 ? 'on' : 'off'}`}>
+                      {passkeys.length}/3
+                    </span>
+                  </div>
+
+                  {passkeys.length === 0 ? (
+                    <p className="security-empty">No passkeys registered yet.</p>
+                  ) : (
+                    <ul className="passkey-list">
+                      {passkeys.map((pk: any) => (
+                        <li key={pk.credentialId} className="passkey-item">
+                          <div className="passkey-item-info">
+                            <span className="passkey-item-name">{pk.name}</span>
+                            <span className="passkey-item-date">
+                              Added {pk.created ? new Date(pk.created).toLocaleDateString() : '—'}
+                            </span>
+                          </div>
+                          <button type="button" className="settings-btn settings-btn-cancel passkey-remove-btn" onClick={() => handleDeletePasskey(pk.credentialId)}>
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="security-actions">
+                    <button
+                      type="button"
+                      className="settings-btn settings-btn-save"
+                      onClick={handleRegisterPasskey}
+                      disabled={isRegisteringPasskey || passkeys.length >= 3 || typeof window.PublicKeyCredential === 'undefined'}
+                    >
+                      {isRegisteringPasskey ? 'Waiting for device...' : 'Add Passkey'}
+                    </button>
+                  </div>
+                </section>
+              </div>
+            ) : activeTab === 'DangerZone' ? (
+              <div className="settings-danger-zone">
+                <div className="danger-zone-hero">
+                  <div className="danger-zone-badge">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                      <line x1="12" y1="9" x2="12" y2="13" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>Permanent Action</span>
+                  </div>
+                  <h3 className="danger-zone-title">Delete Club Account</h3>
+                  <p className="danger-zone-subtitle">
+                    Once you delete this club account, all of its onboarding records, uploaded media assets, and registry identity are permanently purged from the database. This action is irreversible.
+                  </p>
+                </div>
+
+                <div className="danger-zone-breakdown-card">
+                  <h4 className="danger-breakdown-title">What will be permanently deleted:</h4>
+                  <ul className="danger-breakdown-list">
+                    <li>
+                      <span className="danger-bullet red">✕</span>
+                      <div>
+                        <strong>Club Onboarding Profile & Registry Data</strong>
+                        <p>Club name ({clubName || 'club'}), username (@{clubUsername || 'username'}), official contact details, college/institution, location coordinates, representative details, and activities.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="danger-bullet red">✕</span>
+                      <div>
+                        <strong>Hosted Cloud Media & Proof Documents</strong>
+                        <p>Club logo, hero banner, proof of establishment, representative authorization documents, and any additional files uploaded to storage.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="danger-bullet red">✕</span>
+                      <div>
+                        <strong>Security & Authentication Credentials</strong>
+                        <p>Encrypted password hashes, 2FA authenticator secrets, passkeys, and OTP verification records for {clubEmail || 'official email'} and {repEmail || 'representative email'}.</p>
+                      </div>
+                    </li>
+                    <li>
+                      <span className="danger-bullet red">✕</span>
+                      <div>
+                        <strong>Active Session & Local Drafts</strong>
+                        <p>Your logged-in session will be terminated and all cached onboarding drafts will be removed.</p>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="danger-zone-action-box">
+                  <div className="danger-action-info">
+                    <h4>Ready to proceed?</h4>
+                    <p>You will be prompted to authenticate with your password and confirm the club username.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="settings-btn settings-btn-danger"
+                    onClick={() => {
+                      setDeleteAccountError('')
+                      setDeleteAccountPassword('')
+                      setDeleteConfirmPhrase('')
+                      setShowDeleteAccountModal(true)
+                    }}
+                  >
+                    Delete This Club
+                  </button>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
 
           {!loading && activeTab === 'Profile' && (
@@ -1979,6 +2256,89 @@ export default function SettingsModal({ isOpen, onClose, clubId, onSaveSuccess }
                   disabled={isVerifyingDeletePassword}
                 >
                   {isVerifyingDeletePassword ? 'Confirming...' : 'Verify & Delete'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Club Account Confirmation Modal Overlay */}
+      {showDeleteAccountModal && (
+        <div className="settings-modal-overlay" style={{ zIndex: 100005 }}>
+          <div className="passkey-name-modal danger-account-modal">
+            <div className="danger-modal-icon-wrapper">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                <line x1="10" y1="11" x2="10" y2="17" />
+                <line x1="14" y1="11" x2="14" y2="17" />
+              </svg>
+            </div>
+            <h3 className="passkey-modal-title" style={{ color: '#ff453a' }}>Confirm Account Destruction</h3>
+            <p className="passkey-modal-desc">
+              You are about to permanently delete <strong>{clubName || clubUsername}</strong>. To confirm, please verify your credentials below.
+            </p>
+
+            <form onSubmit={handleDeleteAccount} className="passkey-modal-form">
+              <div className="settings-form-group">
+                <label className="settings-form-label">Representative Password *</label>
+                <input
+                  type="password"
+                  className="settings-form-input"
+                  placeholder="Enter your account password"
+                  value={deleteAccountPassword}
+                  onChange={(e) => {
+                    setDeleteAccountPassword(e.target.value)
+                    if (deleteAccountError) setDeleteAccountError('')
+                  }}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div className="settings-form-group" style={{ marginBottom: 0 }}>
+                <label className="settings-form-label">
+                  To confirm, type <span className="danger-code-snippet">delete {clubUsername}</span> below *
+                </label>
+                <input
+                  type="text"
+                  className="settings-form-input"
+                  placeholder={`delete ${clubUsername}`}
+                  value={deleteConfirmPhrase}
+                  onChange={(e) => {
+                    setDeleteConfirmPhrase(e.target.value)
+                    if (deleteAccountError) setDeleteAccountError('')
+                  }}
+                  required
+                />
+              </div>
+
+              {deleteAccountError && (
+                <span className="settings-error-text" style={{ marginTop: '10px', display: 'block', color: '#ff453a', fontSize: '12px' }}>
+                  {deleteAccountError}
+                </span>
+              )}
+
+              <div className="passkey-modal-actions" style={{ marginTop: '20px' }}>
+                <button
+                  type="button"
+                  className="settings-btn settings-btn-cancel"
+                  onClick={() => setShowDeleteAccountModal(false)}
+                  disabled={isDeletingAccount}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="settings-btn settings-btn-danger"
+                  disabled={
+                    isDeletingAccount ||
+                    !deleteAccountPassword.trim() ||
+                    deleteConfirmPhrase.trim().toLowerCase() !== `delete ${clubUsername.trim()}`.toLowerCase()
+                  }
+                >
+                  {isDeletingAccount ? 'Permanently Deleting...' : 'I understand, delete this club'}
                 </button>
               </div>
             </form>

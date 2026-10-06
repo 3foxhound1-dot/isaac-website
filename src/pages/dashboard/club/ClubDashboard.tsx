@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import BorderGlow from '../../../components/border-glow/BorderGlow'
-import { doc, getDoc, onSnapshot } from 'firebase/firestore'
-import { db } from '../../../firebase'
+import { supabase } from '../../../supabase'
 import SettingsModal from './SettingsModal'
 import Toast, { type ToastType } from '../../../components/toast/Toast'
 import './ClubDashboard.css'
@@ -20,7 +19,7 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
   const [verified, setVerified] = useState(false)
   const [showSettingsModal, setShowSettingsModal] = useState(false)
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null)
-  const clubId = localStorage.getItem('isaac_club_id') || ''
+  const [currentClubId, setCurrentClubId] = useState(() => localStorage.getItem('isaac_club_id') || '')
 
   // Social presence states
   const [socialInstagram, setSocialInstagram] = useState('')
@@ -32,12 +31,12 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
 
   const syncDashboardData = (isSave: boolean = false) => {
     // 1. Initial load from local cache
-    const cachedName = localStorage.getItem('isaac_fullname') || 'Stargazers Astronomy Club'
+    const cachedName = localStorage.getItem('isaac_fullname') || ''
     const cachedUsername = localStorage.getItem('isaac_username') || ''
-    const cachedCollege = localStorage.getItem('isaac_institution') || 'Synergy Institute of Technology'
+    const cachedCollege = localStorage.getItem('isaac_institution') || ''
     const cachedLogo = localStorage.getItem('isaac_logo') || ''
     const cachedBanner = localStorage.getItem('isaac_banner') || ''
-    const cachedEstYear = localStorage.getItem('isaac_est_year') || '2024'
+    const cachedEstYear = localStorage.getItem('isaac_est_year') || ''
     const cachedVerified = localStorage.getItem('isaac_verified') === 'true'
 
     setClubName(cachedName)
@@ -55,22 +54,38 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
     setSocialDiscord(localStorage.getItem('isaac_social_discord') || '')
     setSocialGitHub(localStorage.getItem('isaac_social_github') || '')
 
-    // 2. Fetch fresh telemetry data from Firestore if we have a club ID
-    if (clubId) {
+    // 2. Fetch fresh telemetry data from Supabase
+    const activeId = localStorage.getItem('isaac_club_id') || currentClubId
+    const activeUsername = (localStorage.getItem('isaac_username') || cachedUsername).trim().toLowerCase()
+
+    if (activeId || activeUsername) {
       const fetchFreshData = async () => {
         try {
-          const docRef = doc(db, 'clubs', clubId)
-          const docSnap = await getDoc(docRef)
-          if (docSnap.exists()) {
-            const data = docSnap.data()
-            
+          let query = supabase.from('clubs').select('*')
+          if (activeId) {
+            query = query.eq('id', activeId)
+          } else {
+            query = query.ilike('username', activeUsername)
+          }
+          const { data, error } = await query.maybeSingle()
+
+          if (error) {
+            console.error("Failed to sync fresh club data from Supabase:", error)
+            return
+          }
+
+          if (data) {
+            if (data.id) {
+              setCurrentClubId(data.id)
+              localStorage.setItem('isaac_club_id', data.id)
+            }
             // Update UI states dynamically
-            setClubName(data.clubName || '')
+            setClubName(data.club_name || '')
             setUsername(data.username || '')
             setCollege(data.institution || '')
             setLogo(data.logo || '')
             setBanner(data.banner || '')
-            setEstYear(data.estYear || '')
+            setEstYear(data.est_year || '')
             setVerified(data.verified === true)
 
             setSocialInstagram(data.instagram || '')
@@ -81,12 +96,12 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
             setSocialGitHub(data.github || '')
 
             // Keep cache synced for next load
-            localStorage.setItem('isaac_fullname', data.clubName || '')
+            localStorage.setItem('isaac_fullname', data.club_name || '')
             localStorage.setItem('isaac_username', data.username || '')
             localStorage.setItem('isaac_institution', data.institution || '')
             localStorage.setItem('isaac_logo', data.logo || '')
             localStorage.setItem('isaac_banner', data.banner || '')
-            localStorage.setItem('isaac_est_year', data.estYear || '')
+            localStorage.setItem('isaac_est_year', data.est_year || '')
             localStorage.setItem('isaac_verified', String(data.verified === true))
             localStorage.setItem('isaac_social_instagram', data.instagram || '')
             localStorage.setItem('isaac_social_linkedin', data.linkedin || '')
@@ -100,7 +115,7 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
             }
           }
         } catch (err) {
-          console.error("Failed to sync fresh club data from Firestore:", err)
+          console.error("Failed to sync fresh club data from Supabase:", err)
         }
       }
       fetchFreshData()
@@ -110,49 +125,53 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
   useEffect(() => {
     syncDashboardData()
 
-    let unsubscribe: (() => void) | null = null
+    let channel: any = null
+    const activeSubId = currentClubId || localStorage.getItem('isaac_club_id') || ''
 
-    if (clubId) {
-      const docRef = doc(db, 'clubs', clubId)
-      unsubscribe = onSnapshot(docRef, (docSnap) => {
-        if (!docSnap.exists()) {
-          // Document deleted from Firestore in real-time!
-          sessionStorage.setItem('isaac_toast_notice', 'Club account document was removed from database.')
-          onSignOut()
-        } else {
-          const data = docSnap.data()
-          setClubName(data.clubName || '')
-          setUsername(data.username || '')
-          setCollege(data.institution || '')
-          setLogo(data.logo || '')
-          setBanner(data.banner || '')
-          setEstYear(data.estYear || '')
-          setVerified(data.verified === true)
+    if (activeSubId) {
+      channel = supabase
+        .channel(`club_sync_${activeSubId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'clubs', filter: `id=eq.${activeSubId}` },
+          (payload) => {
+            if (payload.eventType === 'DELETE') {
+              sessionStorage.setItem('isaac_toast_notice', 'Club account document was removed from database.')
+              onSignOut()
+            } else if (payload.new) {
+              const data = payload.new as any
+              setClubName(data.club_name || '')
+              setUsername(data.username || '')
+              setCollege(data.institution || '')
+              setLogo(data.logo || '')
+              setBanner(data.banner || '')
+              setEstYear(data.est_year || '')
+              setVerified(data.verified === true)
 
-          setSocialInstagram(data.instagram || '')
-          setSocialLinkedIn(data.linkedin || '')
-          setSocialYouTube(data.youtube || '')
-          setSocialFacebook(data.facebook || '')
-          setSocialDiscord(data.discord || '')
-          setSocialGitHub(data.github || '')
+              setSocialInstagram(data.instagram || '')
+              setSocialLinkedIn(data.linkedin || '')
+              setSocialYouTube(data.youtube || '')
+              setSocialFacebook(data.facebook || '')
+              setSocialDiscord(data.discord || '')
+              setSocialGitHub(data.github || '')
 
-          localStorage.setItem('isaac_fullname', data.clubName || '')
-          localStorage.setItem('isaac_username', data.username || '')
-          localStorage.setItem('isaac_institution', data.institution || '')
-          localStorage.setItem('isaac_logo', data.logo || '')
-          localStorage.setItem('isaac_banner', data.banner || '')
-          localStorage.setItem('isaac_est_year', data.estYear || '')
-          localStorage.setItem('isaac_verified', String(data.verified === true))
-          localStorage.setItem('isaac_social_instagram', data.instagram || '')
-          localStorage.setItem('isaac_social_linkedin', data.linkedin || '')
-          localStorage.setItem('isaac_social_youtube', data.youtube || '')
-          localStorage.setItem('isaac_social_facebook', data.facebook || '')
-          localStorage.setItem('isaac_social_discord', data.discord || '')
-          localStorage.setItem('isaac_social_github', data.github || '')
-        }
-      }, (err) => {
-        console.error("Realtime club listener error:", err)
-      })
+              localStorage.setItem('isaac_fullname', data.club_name || '')
+              localStorage.setItem('isaac_username', data.username || '')
+              localStorage.setItem('isaac_institution', data.institution || '')
+              localStorage.setItem('isaac_logo', data.logo || '')
+              localStorage.setItem('isaac_banner', data.banner || '')
+              localStorage.setItem('isaac_est_year', data.est_year || '')
+              localStorage.setItem('isaac_verified', String(data.verified === true))
+              localStorage.setItem('isaac_social_instagram', data.instagram || '')
+              localStorage.setItem('isaac_social_linkedin', data.linkedin || '')
+              localStorage.setItem('isaac_social_youtube', data.youtube || '')
+              localStorage.setItem('isaac_social_facebook', data.facebook || '')
+              localStorage.setItem('isaac_social_discord', data.discord || '')
+              localStorage.setItem('isaac_social_github', data.github || '')
+            }
+          }
+        )
+        .subscribe()
     }
 
     // Listen to tab changes in URL query params
@@ -169,10 +188,10 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
     handleUrlChange()
     window.addEventListener('popstate', handleUrlChange)
     return () => {
-      if (unsubscribe) unsubscribe()
+      if (channel) supabase.removeChannel(channel)
       window.removeEventListener('popstate', handleUrlChange)
     }
-  }, [onSignOut, clubId])
+  }, [onSignOut, currentClubId])
 
   const handleCloseSettingsModal = () => {
     setShowSettingsModal(false)
@@ -270,7 +289,7 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
             </div>
 
             <div className="club-identity-right">
-              <div className="club-est-year">EST. {estYear || 'XXXX'}</div>
+              {estYear && <div className="club-est-year">EST. {estYear}</div>}
 
               <div className="club-header-socials-row">
                 {socialInstagram && (
@@ -331,7 +350,7 @@ export default function ClubDashboard({ onSignOut }: ClubDashboardProps) {
       <SettingsModal 
         isOpen={showSettingsModal}
         onClose={handleCloseSettingsModal}
-        clubId={clubId}
+        clubId={currentClubId || localStorage.getItem('isaac_club_id') || ''}
         onSaveSuccess={() => syncDashboardData(true)}
       />
 

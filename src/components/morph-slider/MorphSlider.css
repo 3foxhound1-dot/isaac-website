@@ -48,7 +48,7 @@
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  color: #fff;
+  color: #fcfeed;
   background: rgba(10, 10, 12, 0.42);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -89,19 +89,21 @@
   height: 40px;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 50%;
-  color: #fff;
-  background: rgba(12, 12, 14, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  color: #fcfeed;
+  background: rgba(12, 12, 14, 0.35);
+  backdrop-filter: url(#glass-displacement) blur(12px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(12px);
   cursor: pointer;
   transition:
     transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
     background 0.25s ease,
-    border-color 0.25s ease;
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .morph-slider-btn:hover {
-  background: rgba(24, 24, 28, 0.6);
+  background: rgba(24, 24, 28, 0.55);
+  border-color: rgba(252, 254, 237, 0.65);
 }
 
 .morph-slider-btn:active {

@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom'
 import * as maptilersdk from '@maptiler/sdk'
 import '@maptiler/sdk/dist/maptiler-sdk.css'
 import Toast, { type ToastType } from '../../components/toast/Toast'
+import { useMediaViewer } from '../../components/media-viewer'
+import { useScrollReveal } from '../../hooks/useScrollReveal'
 import './Clubs.css'
 import { type ClubData } from '../../dataset/clubsData'
-import { collection, getDocs, query, where } from 'firebase/firestore'
-import { db } from '../../firebase'
+import { supabase } from '../../supabase'
 
 const STOCK_IMAGES = [
   '/images/astrophotography.webp',
@@ -28,11 +29,14 @@ export const getStateColor = (state: string): string => {
 }
 
 export default function Clubs() {
+  const pageRef = useRef<HTMLDivElement>(null)
+  useScrollReveal(pageRef)
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maptilersdk.Map | null>(null)
   const interactionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const activePopupRef = useRef<maptilersdk.Popup | null>(null)
   const isSpinningRef = useRef(false)
+  const markersRef = useRef<maptilersdk.Marker[]>([])
 
   const [activeStyle, setActiveStyle] = useState<'cosmos' | 'satellite' | 'streets'>(() => {
     const saved = localStorage.getItem('isaac_map_style')
@@ -49,6 +53,17 @@ export default function Clubs() {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedClubId, setSelectedClubId] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const { openImage } = useMediaViewer()
+
+  const handleImageClick = (e: React.MouseEvent, src: string, alt?: string) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    openImage(src, alt, {
+      top: rect.top,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+    })
+  }
 
   // Dynamic clubs state
   const [clubsList, setClubsList] = useState<ClubData[]>([])
@@ -86,28 +101,117 @@ export default function Clubs() {
     return trimmed
   }
 
-  // Fetch verified clubs on mount
+  const mapRowToClubData = (row: any): ClubData => ({
+    id: row.id,
+    username: row.username,
+    clubName: row.club_name,
+    institution: row.institution,
+    shortName: row.short_name || row.institution,
+    city: row.city,
+    state: row.state,
+    country: row.country || 'India',
+    latitude: Number(row.latitude) || 0,
+    longitude: Number(row.longitude) || 0,
+    verified: row.verified ?? false,
+    estYear: row.est_year || '',
+    logo: row.logo || '',
+    banner: row.banner || '',
+    description: row.description || '',
+    activities: row.activities || [],
+    customActivity: row.custom_activity || '',
+    clubEmail: row.club_email,
+    address: row.address || '',
+    zipCode: row.zip_code || '',
+    website: row.website || '',
+    instagram: row.instagram || '',
+    linkedin: row.linkedin || '',
+    youtube: row.youtube || '',
+    facebook: row.facebook || '',
+    discord: row.discord || '',
+    github: row.github || '',
+    repFirstName: row.rep_first_name,
+    repMiddleName: row.rep_middle_name || '',
+    repLastName: row.rep_last_name,
+    repDesignation: row.rep_designation,
+    repCustomDesignation: row.rep_custom_designation || '',
+    repEmail: row.rep_email,
+    repPhone: row.rep_phone,
+  })
+
+  // Fetch real clubs on mount & subscribe to realtime updates
   useEffect(() => {
     const fetchClubs = async () => {
       try {
-        const clubsRef = collection(db, 'clubs')
-        const q = query(clubsRef, where('verified', '==', true))
-        const querySnapshot = await getDocs(q)
-        const loadedClubs: ClubData[] = []
-        querySnapshot.forEach((doc) => {
-          loadedClubs.push({
-            id: doc.id,
-            ...doc.data()
-          } as ClubData)
-        })
+        const { data, error } = await supabase
+          .from('clubs')
+          .select('*')
+          .neq('status', 'rejected')
+
+        if (error) throw error
+
+        const loadedClubs: ClubData[] = (data || []).map(mapRowToClubData)
         setClubsList(loadedClubs)
       } catch (err) {
-        console.error("Error fetching clubs from Firestore:", err)
+        console.error("Error fetching clubs from Supabase:", err)
       } finally {
         setIsFetching(false)
       }
     }
     fetchClubs()
+
+    // Realtime Postgres Changes Subscription
+    const channel = supabase
+      .channel('clubs_live_globe_sync')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'clubs',
+        },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new as any
+            if (row && row.status !== 'rejected') {
+              const newClub = mapRowToClubData(row)
+              setClubsList((prev) => {
+                if (prev.some((c) => c.id === newClub.id)) return prev
+                return [newClub, ...prev]
+              })
+              setToast({
+                message: `New chapter registered: ${row.club_name || 'Astronomy Club'}!`,
+                type: 'info'
+              })
+            }
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new as any
+            if (row) {
+              const updatedClub = mapRowToClubData(row)
+              if (row.status === 'rejected') {
+                setClubsList((prev) => prev.filter((c) => c.id !== updatedClub.id))
+              } else {
+                setClubsList((prev) => {
+                  const exists = prev.some((c) => c.id === updatedClub.id)
+                  if (exists) {
+                    return prev.map((c) => (c.id === updatedClub.id ? updatedClub : c))
+                  }
+                  return [updatedClub, ...prev]
+                })
+              }
+            }
+          } else if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as any)?.id
+            if (oldId) {
+              setClubsList((prev) => prev.filter((c) => c.id !== oldId))
+            }
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
   }, [])
 
   const changeMapStyle = (styleKey: 'cosmos' | 'satellite' | 'streets') => {
@@ -225,6 +329,51 @@ export default function Clubs() {
       (club.state || '').toLowerCase().includes(searchQuery.toLowerCase())
     )
   })
+
+  // Render interactive markers on the 3D Globe
+  const renderMarkers = (map: maptilersdk.Map, clubs: ClubData[]) => {
+    markersRef.current.forEach((m) => m.remove())
+    markersRef.current = []
+
+    clubs.forEach((club) => {
+      if (typeof club.longitude !== 'number' || typeof club.latitude !== 'number') return
+      if (isNaN(club.longitude) || isNaN(club.latitude)) return
+
+      const markerEl = document.createElement('div')
+      markerEl.className = 'isaac-globe-marker'
+      markerEl.setAttribute('data-club-id', club.id)
+      markerEl.title = `${club.clubName} (${club.city}, ${club.state})`
+
+      const stateColor = getStateColor(club.state)
+      markerEl.style.setProperty('--marker-color', stateColor)
+
+      markerEl.innerHTML = `
+        <div class="marker-pulse"></div>
+        <div class="marker-core"></div>
+      `
+
+      markerEl.addEventListener('click', (e) => {
+        e.stopPropagation()
+        handleSelectClub(club)
+      })
+
+      const marker = new maptilersdk.Marker({
+        element: markerEl,
+        anchor: 'center',
+      })
+        .setLngLat([club.longitude, club.latitude])
+        .addTo(map)
+
+      markersRef.current.push(marker)
+    })
+  }
+
+  // Update markers on globe whenever clubs list updates
+  useEffect(() => {
+    if (mapRef.current && clubsList.length > 0) {
+      renderMarkers(mapRef.current, clubsList)
+    }
+  }, [clubsList])
 
   useEffect(() => {
     if (!mapContainerRef.current) return
@@ -354,6 +503,9 @@ export default function Clubs() {
           if (map) {
             map.setProjection({ type: 'globe' })
             ;(map as any).setFog(null)
+            if (clubsList.length > 0) {
+              renderMarkers(map, clubsList)
+            }
           }
         } catch (err) {
           console.error("Error setting globe projection:", err)
@@ -436,6 +588,9 @@ export default function Clubs() {
       map.on('load', () => {
         if (map) {
           map.resize()
+          if (clubsList.length > 0) {
+            renderMarkers(map, clubsList)
+          }
           animationFrameId = requestAnimationFrame(animate)
         }
       })
@@ -456,6 +611,8 @@ export default function Clubs() {
       setTimeout(() => clearInterval(resizeInterval), 1500)
 
       return () => {
+        markersRef.current.forEach((m) => m.remove())
+        markersRef.current = []
         cancelAnimationFrame(animationFrameId)
         clearInterval(resizeInterval)
         resizeObserver.disconnect()
@@ -489,7 +646,7 @@ export default function Clubs() {
   }, [isModalOpen])
 
   return (
-    <div className="clubs-page-container">
+    <div ref={pageRef} className="clubs-page-container">
       {mapError ? (
         <div className="map-error-panel">
           <div className="error-glass-card">
@@ -509,12 +666,15 @@ export default function Clubs() {
 
           {/* Header Panel */}
           <div className="sidebar-header-group">
-            <span className="sidebar-tag">CLUBS</span>
-            <h2 className="sidebar-title">Our Network Across India and Beyond</h2>
-            <p className="sidebar-desc">
-              Explore astronomy and astrophysics clubs from institutions across India and connect with a community that reaches for the stars.
+            <div className="sidebar-tag-wrap hero-anim hero-anim-1">
+              <span className="sidebar-tag-dash" />
+              <span className="sidebar-tag">CONSTELLATION DIRECTORY</span>
+            </div>
+            <h1 className="sidebar-title hero-anim hero-anim-2">CLUBS &amp; CHAPTERS</h1>
+            <p className="sidebar-desc hero-anim hero-anim-3">
+              Explore collegiate astronomy chapters, astrophysics societies, and stargazing observatories across India.
             </p>
-            <div className="search-wrapper">
+            <div className="search-wrapper hero-anim hero-anim-4">
               <span className="search-icon-span">
                 <svg 
                   viewBox="0 0 24 24" 
@@ -532,7 +692,7 @@ export default function Clubs() {
               </span>
               <input
                 type="text"
-                placeholder="Search a club or institution..."
+                placeholder="Search a club, institute, or city..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="search-input"
@@ -586,7 +746,7 @@ export default function Clubs() {
           </div>
 
           {/* Map Display Panel */}
-          <div className="map-wrapper-relative">
+          <div className="map-wrapper-relative hero-anim hero-anim-2">
             {/* Desktop View Specific Map Style Selector (sits on top of map) */}
             <div className="desktop-style-selector-container">
               <div className="map-style-selector">
@@ -621,7 +781,7 @@ export default function Clubs() {
           {/* Clubs List Section */}
           <div className="clubs-list-section">
             <div className="list-header">
-              <span className="list-title">ALL CLUBS ({filteredClubs.length})</span>
+              <span className="list-title">NETWORK DIRECTORY ({filteredClubs.length})</span>
             </div>
 
             <div className="clubs-list-scroll">
@@ -630,8 +790,36 @@ export default function Clubs() {
                   Loading club telemetry...
                 </div>
               ) : filteredClubs.length === 0 ? (
-                <div style={{ padding: '20px', textAlign: 'center', color: 'rgba(240, 240, 250, 0.4)', fontFamily: 'D-Din', fontSize: '13px' }}>
-                  No verified chapters found.
+                <div style={{ padding: '32px 16px', textAlign: 'center', color: 'rgba(240, 240, 250, 0.5)', fontFamily: 'D-Din', fontSize: '13px' }}>
+                  <div style={{ fontSize: '24px', marginBottom: '8px' }}>🔭</div>
+                  {searchQuery ? (
+                    <div>No chapters matching "{searchQuery}"</div>
+                  ) : (
+                    <div>
+                      <div style={{ color: '#fcfeed', marginBottom: '4px', letterSpacing: '0.5px' }}>NO CHAPTERS PINNED YET</div>
+                      <div style={{ fontSize: '12px', color: 'rgba(240, 240, 250, 0.4)', marginBottom: '14px' }}>
+                        Registered clubs will broadcast live coordinates on the globe here in real-time.
+                      </div>
+                      <a 
+                        href="/onboarding?role=club" 
+                        style={{
+                          display: 'inline-block',
+                          color: '#fcfeed',
+                          textDecoration: 'none',
+                          border: '1px solid rgba(255, 255, 255, 0.25)',
+                          padding: '6px 14px',
+                          borderRadius: '4px',
+                          fontSize: '11px',
+                          letterSpacing: '1px',
+                          textTransform: 'uppercase',
+                          transition: 'all 0.2s ease',
+                          background: 'rgba(255, 255, 255, 0.05)'
+                        }}
+                      >
+                        Register Chapter +
+                      </a>
+                    </div>
+                  )}
                 </div>
               ) : (
                 filteredClubs.map((club) => {
@@ -683,35 +871,63 @@ export default function Clubs() {
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="header-left">
-                <h2 className="modal-title">All member astronomy clubs</h2>
+                <div className="sidebar-tag-wrap">
+                  <span className="sidebar-tag-dash" />
+                  <span className="sidebar-tag">AFFILIATED NETWORK</span>
+                </div>
+                <h2 className="modal-title">ALL MEMBER CHAPTERS</h2>
                 <p className="modal-subtitle">A synergy network of student astronomical communities across India</p>
               </div>
-              <button className="modal-close-btn" onClick={() => setIsModalOpen(false)}>
-                <svg 
-                  viewBox="0 0 24 24" 
-                  width="22" 
-                  height="22" 
-                  stroke="currentColor" 
-                  strokeWidth="2" 
-                  fill="none" 
-                  strokeLinecap="round" 
-                  strokeLinejoin="round"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
+              <button 
+                type="button"
+                className="modal-close-btn" 
+                onClick={() => setIsModalOpen(false)}
+                aria-label="Close"
+                title="Close"
+              >
+                ✕
               </button>
             </div>
 
             <div className="modal-body-scroll">
-              <div className="clubs-grid">
-                {clubsList.map((club, idx) => {
+                {clubsList.length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', padding: '60px 20px', textAlign: 'center', color: 'rgba(240, 240, 250, 0.5)', fontFamily: 'D-Din' }}>
+                    <div style={{ fontSize: '36px', marginBottom: '12px' }}>🔭</div>
+                    <h3 style={{ fontSize: '18px', color: '#fcfeed', marginBottom: '8px', letterSpacing: '1px' }}>NO CHAPTERS REGISTERED YET</h3>
+                    <p style={{ fontSize: '13px', maxWidth: '420px', margin: '0 auto 20px', color: 'rgba(255,255,255,0.6)', lineHeight: '1.5' }}>
+                      Affiliated astronomy societies and collegiate chapters will appear here and on the 3D globe as soon as they register their coordinates.
+                    </p>
+                    <a 
+                      href="/onboarding?role=club" 
+                      style={{ 
+                        display: 'inline-block', 
+                        color: '#fcfeed', 
+                        textDecoration: 'none', 
+                        border: '1px solid rgba(255,255,255,0.25)', 
+                        padding: '10px 22px', 
+                        borderRadius: '4px', 
+                        fontSize: '12px', 
+                        letterSpacing: '1px', 
+                        textTransform: 'uppercase',
+                        background: 'rgba(255,255,255,0.06)'
+                      }}
+                    >
+                      Register New Chapter +
+                    </a>
+                  </div>
+                ) : (
+                  <div className="clubs-grid">
+                    {clubsList.map((club, idx) => {
                   const stateColor = getStateColor(club.state)
                   const stockImage = club.banner || STOCK_IMAGES[idx % STOCK_IMAGES.length]
                   return (
                     <div key={club.id} className="club-modal-card">
-                      <div className="card-image-wrapper">
-                        <img src={stockImage} alt="Club Cover" className="card-bg-img" />
+                      <div 
+                        className="card-image-wrapper"
+                        onClick={(e) => handleImageClick(e, stockImage, `${club.clubName} Banner`)}
+                        title="Click to view full image"
+                      >
+                        <img src={stockImage} alt="Club Cover" className="card-bg-img" loading="lazy" />
                         <span className="card-state-tag" style={{ backgroundColor: stateColor }}>
                           {club.state}
                         </span>
@@ -871,6 +1087,7 @@ export default function Clubs() {
                   )
                 })}
               </div>
+            )}
             </div>
           </div>
         </div>,

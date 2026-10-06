@@ -186,6 +186,51 @@ export default function EventsCarousel() {
             </div>
           )
         })}
+
+        {/* Track Navigation Buttons */}
+        <button
+          type="button"
+          className="events-nav-btn prev"
+          onClick={(e) => {
+            e.stopPropagation()
+            handlePrev()
+            resetAutoPlayWithDelay()
+          }}
+          aria-label="Previous event"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M15 19l-7-7 7-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className="events-nav-btn next"
+          onClick={(e) => {
+            e.stopPropagation()
+            handleNext()
+            resetAutoPlayWithDelay()
+          }}
+          aria-label="Next event"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M9 5l7 7-7 7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
       </div>
 
       {/* Dots navigation */}

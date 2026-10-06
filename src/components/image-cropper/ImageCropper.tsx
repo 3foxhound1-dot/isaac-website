@@ -11,6 +11,7 @@ interface ImageCropperProps {
   aspect?: number
   circularCrop?: boolean
   title?: string
+  zIndex?: number
 }
 
 type AspectOption = { label: string; value: number | undefined }
@@ -31,7 +32,8 @@ const ImageCropper = ({
   onCancel,
   aspect: initialAspect = 1,
   circularCrop = false,
-  title = 'IMAGE CROPPER'
+  title = 'IMAGE CROPPER',
+  zIndex = 100050
 }: ImageCropperProps) => {
   const [crop, setCrop] = useState<Crop>({ unit: '%', x: 0, y: 0, width: 0, height: 0 })
   const [completedCrop, setCompletedCrop] = useState<PixelCrop>()
@@ -412,7 +414,7 @@ const ImageCropper = ({
   )
 
   const content = (
-    <div className="cropper-overlay" onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+    <div className="cropper-overlay" style={{ zIndex }} onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
       <div className="cropper-modal">
 
         {/* ========== HEADER ========== */}

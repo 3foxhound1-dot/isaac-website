@@ -31,7 +31,7 @@ export interface DriftWallProps {
   overlayColor?: string;
   className?: string;
   style?: CSSProperties;
-  onTileClick?: (item: DriftWallItem, colIndex: number, itemIndex: number) => void;
+  onTileClick?: (item: DriftWallItem, colIndex: number, itemIndex: number, event?: React.MouseEvent) => void;
 }
 
 interface ColumnMeta {
@@ -77,7 +77,7 @@ const DriftWall = ({
   fade = 0.6,
   dim = 0.55,
   grayscale = false,
-  overlayColor = '#060010',
+  overlayColor = '#000000ff',
   className = '',
   style,
   onTileClick
@@ -85,6 +85,7 @@ const DriftWall = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
   const trackRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const colRefs = useRef<(HTMLDivElement | null)[]>([]);
   const rafRef = useRef<number | null>(null);
 
   const offsetsRef = useRef<number[]>([]);
@@ -167,19 +168,75 @@ const DriftWall = ({
     [tilt, turn, roll, depth]
   );
 
-  const handleColWheel = useCallback(
-    (colIndex: number, e: React.WheelEvent<HTMLDivElement>) => {
-      const meta = columnMeta[colIndex];
-      if (!meta) return;
+  // Non-passive wheel event handling:
+  // When cursor is inside a drift-wall__col, prevent page scroll and scroll only that column.
+  // When cursor is outside drift-wall__col, allow normal page scroll.
+  useEffect(() => {
+    const cleanups: (() => void)[] = [];
 
-      const rawDelta = isHorizontal ? (e.deltaX || e.deltaY) : e.deltaY;
-      // Controlled impulse clamp preventing runaway speed spikes
-      const impulse = Math.max(-600, Math.min(600, rawDelta * 5.0));
-      scrollVelocityRef.current[colIndex] = (scrollVelocityRef.current[colIndex] || 0) + impulse;
-      userScrollTimeRef.current[colIndex] = Date.now();
-    },
-    [columnMeta, isHorizontal]
-  );
+    colRefs.current.forEach((colEl, c) => {
+      if (!colEl) return;
+
+      const onColWheel = (e: WheelEvent) => {
+        // Prevent complete page from scrolling when inside drift-wall__col
+        e.preventDefault();
+        e.stopPropagation();
+
+        const meta = columnMeta[c];
+        if (!meta) return;
+
+        hoveredColRef.current = c;
+        wallHoveredRef.current = true;
+        const rawDelta = isHorizontal ? (e.deltaX || e.deltaY) : e.deltaY;
+        const impulse = Math.max(-600, Math.min(600, rawDelta * 5.0));
+        scrollVelocityRef.current[c] = (scrollVelocityRef.current[c] || 0) + impulse;
+        userScrollTimeRef.current[c] = Date.now();
+      };
+
+      colEl.addEventListener('wheel', onColWheel, { passive: false });
+      cleanups.push(() => {
+        colEl.removeEventListener('wheel', onColWheel);
+      });
+    });
+
+    const container = containerRef.current;
+    if (container) {
+      const onContainerWheel = (e: WheelEvent) => {
+        if (e.defaultPrevented) return;
+
+        let target = e.target as Element | null;
+        let colEl = target?.closest('.drift-wall__col') as HTMLElement | null;
+        if (!colEl && e.clientX !== undefined && e.clientY !== undefined) {
+          const hit = document.elementFromPoint(e.clientX, e.clientY);
+          colEl = hit?.closest('.drift-wall__col') as HTMLElement | null;
+        }
+
+        if (colEl && colEl.dataset.colIndex !== undefined) {
+          const colIndex = Number(colEl.dataset.colIndex);
+          if (!isNaN(colIndex) && columnMeta[colIndex]) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            hoveredColRef.current = colIndex;
+            wallHoveredRef.current = true;
+            const rawDelta = isHorizontal ? (e.deltaX || e.deltaY) : e.deltaY;
+            const impulse = Math.max(-600, Math.min(600, rawDelta * 5.0));
+            scrollVelocityRef.current[colIndex] = (scrollVelocityRef.current[colIndex] || 0) + impulse;
+            userScrollTimeRef.current[colIndex] = Date.now();
+          }
+        }
+      };
+
+      container.addEventListener('wheel', onContainerWheel, { passive: false });
+      cleanups.push(() => {
+        container.removeEventListener('wheel', onContainerWheel);
+      });
+    }
+
+    return () => {
+      cleanups.forEach(fn => fn());
+    };
+  }, [columnMeta, isHorizontal, columnItems]);
 
   useEffect(() => {
     const animate = (ts: number) => {
@@ -205,7 +262,7 @@ const DriftWall = ({
 
           const ease = 1 - Math.exp(-dt / (target === 0 ? 0.16 : 0.28));
           velocitiesRef.current[c] += (target - velocitiesRef.current[c]) * ease;
-          
+
           const isUserScrolling = Date.now() - (userScrollTimeRef.current[c] || 0) < 600;
           if (isUserScrolling) {
             // Smooth exponential friction decay
@@ -326,7 +383,7 @@ const DriftWall = ({
       } : undefined,
       onClick: (e: React.MouseEvent) => {
         e.preventDefault();
-        onTileClick?.(item, colIndex, itemIndex);
+        onTileClick?.(item, colIndex, itemIndex, e);
       },
       onFocus: () => activate(id, colIndex),
       onBlur: release
@@ -360,10 +417,10 @@ const DriftWall = ({
       role="group"
       aria-label="Drifting wall of tiles"
     >
-      <div 
-        ref={planeRef} 
+      <div
+        ref={planeRef}
         className="drift-wall__plane"
-        style={{ 
+        style={{
           flexDirection: isHorizontal ? 'column' : 'row'
         }}
       >
@@ -371,10 +428,21 @@ const DriftWall = ({
           const meta = columnMeta[c];
           const copies = Array.from({ length: meta?.copies || 2 });
           return (
-            <div 
-              className="drift-wall__col" 
+            <div
+              ref={el => {
+                colRefs.current[c] = el;
+              }}
+              className="drift-wall__col"
               key={`col-${c}`}
-              onWheel={(e) => handleColWheel(c, e)}
+              data-col-index={c}
+              onMouseEnter={() => {
+                hoveredColRef.current = c;
+              }}
+              onMouseLeave={() => {
+                if (hoveredColRef.current === c) {
+                  hoveredColRef.current = -1;
+                }
+              }}
               style={isHorizontal ? {
                 width: 'auto',
                 height: 'calc(var(--dw-tile-h) + var(--dw-gap))',
@@ -383,9 +451,9 @@ const DriftWall = ({
             >
               <div
                 className="drift-wall__track"
-                style={isHorizontal ? { 
+                style={isHorizontal ? {
                   display: 'flex',
-                  flexDirection: 'row' 
+                  flexDirection: 'row'
                 } : undefined}
                 ref={el => {
                   trackRefs.current[c] = el;

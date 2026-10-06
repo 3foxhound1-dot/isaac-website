@@ -1,0 +1,9 @@
+# https://www.robotstxt.org/robotstxt.html
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /onboarding
+
+# Host & Sitemap
+Host: https://isaac.space
+Sitemap: https://isaac.space/sitemap.xml

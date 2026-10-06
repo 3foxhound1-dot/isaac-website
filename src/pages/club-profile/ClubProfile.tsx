@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import BorderGlow from '../../components/border-glow/BorderGlow'
-import { collection, query, where, getDocs } from 'firebase/firestore'
-import { db } from '../../firebase'
+import { supabase } from '../../supabase'
 import './ClubProfile.css'
 
 interface ClubProfileProps {
@@ -64,49 +63,44 @@ export default function ClubProfile({ username }: ClubProfileProps) {
           setLoading(true)
         }
 
-        const clubsRef = collection(db, 'clubs')
-        // Usernames are saved lowercased during onboarding
-        const q = query(clubsRef, where('username', '==', username.toLowerCase()))
-        const querySnapshot = await getDocs(q)
-        
-        if (!querySnapshot.empty) {
-          const docSnap = querySnapshot.docs[0]
-          const data = docSnap.data()
-          
-          if (data.verified === true) {
-            const profileData = {
-              clubName: data.clubName || '',
-              institution: data.institution || '',
-              logo: data.logo || '',
-              banner: data.banner || '',
-              estYear: data.estYear || '',
-              verified: true,
-              instagram: data.instagram || '',
-              linkedin: data.linkedin || '',
-              youtube: data.youtube || '',
-              facebook: data.facebook || '',
-              discord: data.discord || '',
-              github: data.github || ''
-            }
-            sessionStorage.setItem(cacheKey, JSON.stringify(profileData))
+        const { data, error } = await supabase
+          .from('clubs')
+          .select('*')
+          .eq('username', username.toLowerCase())
+          .maybeSingle()
 
-            setClubName(profileData.clubName)
-            setCollege(profileData.institution)
-            setLogo(profileData.logo)
-            setBanner(profileData.banner)
-            setEstYear(profileData.estYear)
-            setVerified(true)
-            setSocialInstagram(profileData.instagram)
-            setSocialLinkedIn(profileData.linkedin)
-            setSocialYouTube(profileData.youtube)
-            setSocialFacebook(profileData.facebook)
-            setSocialDiscord(profileData.discord)
-            setSocialGitHub(profileData.github)
-            setExists(true)
-          } else {
-            sessionStorage.setItem(cacheKey, JSON.stringify({ notExists: true }))
-            setExists(false)
+        if (error) throw error
+
+        if (data && data.status !== 'rejected') {
+          const profileData = {
+            clubName: data.club_name || '',
+            institution: data.institution || '',
+            logo: data.logo || '',
+            banner: data.banner || '',
+            estYear: data.est_year || '',
+            verified: data.verified === true,
+            instagram: data.instagram || '',
+            linkedin: data.linkedin || '',
+            youtube: data.youtube || '',
+            facebook: data.facebook || '',
+            discord: data.discord || '',
+            github: data.github || ''
           }
+          sessionStorage.setItem(cacheKey, JSON.stringify(profileData))
+
+          setClubName(profileData.clubName)
+          setCollege(profileData.institution)
+          setLogo(profileData.logo)
+          setBanner(profileData.banner)
+          setEstYear(profileData.estYear)
+          setVerified(profileData.verified)
+          setSocialInstagram(profileData.instagram)
+          setSocialLinkedIn(profileData.linkedin)
+          setSocialYouTube(profileData.youtube)
+          setSocialFacebook(profileData.facebook)
+          setSocialDiscord(profileData.discord)
+          setSocialGitHub(profileData.github)
+          setExists(true)
         } else {
           sessionStorage.setItem(cacheKey, JSON.stringify({ notExists: true }))
           setExists(false)
@@ -249,7 +243,7 @@ export default function ClubProfile({ username }: ClubProfileProps) {
             </div>
 
             <div className="club-identity-right">
-              <div className="club-est-year">EST. {estYear || 'XXXX'}</div>
+              {estYear && <div className="club-est-year">EST. {estYear}</div>}
 
               <div className="club-header-socials-row">
                 {socialInstagram && (

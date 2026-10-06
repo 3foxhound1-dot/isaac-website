@@ -1,23 +1,33 @@
 import { useState, useEffect } from 'react'
+import { supabase } from '../../supabase'
+import Logo3D from '../logo-3d/Logo3D'
 import './navbar.css'
 
 interface NavbarProps {
   currentPath?: string
+  currentSearch?: string
 }
 
-export default function Navbar({ currentPath: propPath }: NavbarProps) {
+export default function Navbar({ currentPath: propPath, currentSearch: propSearch }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [dropdownActive, setDropdownActive] = useState(false)
   const [settingsDropdownActive, setSettingsDropdownActive] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [role, setRole] = useState('')
   const [currentPath, setCurrentPath] = useState(() => propPath || window.location.pathname)
+  const [currentSearch, setCurrentSearch] = useState(() => propSearch ?? window.location.search)
 
   useEffect(() => {
     if (propPath) {
       setCurrentPath(propPath)
     }
   }, [propPath])
+
+  useEffect(() => {
+    if (propSearch !== undefined) {
+      setCurrentSearch(propSearch)
+    }
+  }, [propSearch])
 
   // Close dropdown when clicking outside of the dropdown container (helps with touch screens)
   useEffect(() => {
@@ -43,6 +53,9 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
       if (!propPath) {
         setCurrentPath(window.location.pathname)
       }
+      if (propSearch === undefined) {
+        setCurrentSearch(window.location.search)
+      }
     }
     checkLogin()
     window.addEventListener('popstate', checkLogin)
@@ -52,7 +65,7 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
       window.removeEventListener('popstate', checkLogin)
       window.removeEventListener('storage', checkLogin)
     }
-  }, [propPath])
+  }, [propPath, propSearch])
 
   const handleSettingsMouseEnter = () => {
     if (window.innerWidth > 1280) {
@@ -75,22 +88,23 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
     closeMenu()
     setSettingsDropdownActive(false)
     if (action === 'logout') {
-      localStorage.removeItem('isaac_logged_in')
-      localStorage.removeItem('isaac_club_id')
-      localStorage.removeItem('isaac_role')
-      localStorage.removeItem('isaac_fullname')
-      localStorage.removeItem('isaac_username')
-      localStorage.removeItem('isaac_institution')
-      localStorage.removeItem('isaac_logo')
-      localStorage.removeItem('isaac_banner')
-      localStorage.removeItem('isaac_est_year')
-      localStorage.removeItem('isaac_verified')
+      try {
+        supabase.auth.signOut()
+      } catch (e) {
+        console.warn('Sign out error:', e)
+      }
+      const cookieConsent = localStorage.getItem('isaac_cookie_consent')
+      localStorage.clear()
+      if (cookieConsent) {
+        localStorage.setItem('isaac_cookie_consent', cookieConsent)
+      }
       sessionStorage.clear()
       
-      window.history.pushState(null, '', '/login')
+      window.history.pushState(null, '', '/home')
       window.dispatchEvent(new PopStateEvent('popstate'))
     } else {
-      window.history.pushState(null, '', `/dashboard?roll=club&tab=${action}`)
+      const clubUser = localStorage.getItem('isaac_username') || ''
+      window.history.pushState(null, '', `/club/${clubUser}?dashboard=true&tab=${action}`)
       window.dispatchEvent(new PopStateEvent('popstate'))
     }
   }
@@ -140,7 +154,7 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
       <div className="navbar-container">
         {/* Left Side: Logo */}
         <a href="/home" className="navbar-logo-wrapper" onClick={handleLogoClick}>
-          <img src="/logo/ISAAC logo.png" alt="ISAAC Logo" className="navbar-logo-img" />
+          <Logo3D className="navbar-logo-img" alt="ISAAC Logo" disableModalView={true} />
         </a>
 
         {/* Hamburger Toggle Button (Visible below 1280px) */}
@@ -169,7 +183,7 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
               onMouseLeave={handleMouseLeave}
             >
               <a
-                href="/resources"
+                href="/resources?type=all-resources"
                 className="navbar-link navbar-dropdown-trigger"
                 onClick={handleResourcesClick}
               >
@@ -177,10 +191,10 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
               </a>
               
               <div className={`navbar-dropdown-menu ${dropdownActive ? 'open' : ''}`}>
-                <a href="/constellations" className="dropdown-item" onClick={closeMenu}>
+                <a href="/resources?type=constellations" className="dropdown-item" onClick={closeMenu}>
                   Constellations
                 </a>
-                <a href="/resources" className="dropdown-item" onClick={closeMenu}>
+                <a href="/resources?type=all-resources" className="dropdown-item" onClick={closeMenu}>
                   All Resources
                 </a>
               </div>
@@ -188,50 +202,68 @@ export default function Navbar({ currentPath: propPath }: NavbarProps) {
 
             <a href="/gallery" className="navbar-link" onClick={closeMenu}>Gallery</a>
           </div>
-          {isLoggedIn ? (
-            currentPath === '/dashboard' && role === 'Club Admin' ? (
-              <div 
-                className={`navbar-item-with-dropdown navbar-settings-dropdown ${settingsDropdownActive ? 'active' : ''}`}
-                onMouseEnter={handleSettingsMouseEnter}
-                onMouseLeave={handleSettingsMouseLeave}
-              >
-                <a 
-                  href="#settings"
-                  className="navbar-link navbar-dropdown-trigger settings-trigger-btn"
-                  onClick={handleSettingsClick}
+          {isLoggedIn ? (() => {
+            const isClubAdmin = role === 'Club Admin'
+            const clubUsername = localStorage.getItem('isaac_username') || ''
+            const isClubDashboard = isClubAdmin && (currentPath === '/dashboard' || (currentPath.startsWith('/club/') && (currentSearch || window.location.search).includes('dashboard=true')))
+            const isGenericDashboard = currentPath === '/dashboard'
+            const isOnAnyDashboard = isClubDashboard || isGenericDashboard
+
+            if (isClubDashboard) {
+              return (
+                <div 
+                  className={`navbar-item-with-dropdown navbar-settings-dropdown ${settingsDropdownActive ? 'active' : ''}`}
+                  onMouseEnter={handleSettingsMouseEnter}
+                  onMouseLeave={handleSettingsMouseLeave}
                 >
-                  Settings <span className="mobile-only-caret">▼</span>
-                </a>
-                <div className={`navbar-dropdown-menu ${settingsDropdownActive ? 'open' : ''}`}>
                   <a 
-                    href="#edit-profile" 
-                    className="dropdown-item" 
-                    onClick={(e) => { e.preventDefault(); handleSettingsAction('edit-profile'); }}
+                    href="#settings"
+                    className="navbar-link navbar-dropdown-trigger settings-trigger-btn"
+                    onClick={handleSettingsClick}
                   >
-                    Edit Profile
+                    Settings <span className="mobile-only-caret">▼</span>
                   </a>
-                  <a 
-                    href="#view-settings" 
-                    className="dropdown-item" 
-                    onClick={(e) => { e.preventDefault(); handleSettingsAction('view-settings'); }}
-                  >
-                    View Settings
-                  </a>
-                  <a 
-                    href="#logout" 
-                    className="dropdown-item logout-btn" 
-                    onClick={(e) => { e.preventDefault(); handleSettingsAction('logout'); }}
-                  >
-                    Logout
-                  </a>
+                  <div className={`navbar-dropdown-menu ${settingsDropdownActive ? 'open' : ''}`}>
+                    <a 
+                      href="#edit-profile" 
+                      className="dropdown-item" 
+                      onClick={(e) => { e.preventDefault(); handleSettingsAction('edit-profile'); }}
+                    >
+                      Edit Profile
+                    </a>
+                    <a 
+                      href="#view-settings" 
+                      className="dropdown-item" 
+                      onClick={(e) => { e.preventDefault(); handleSettingsAction('view-settings'); }}
+                    >
+                      View Settings
+                    </a>
+                    <a 
+                      href="#logout" 
+                      className="dropdown-item logout-btn" 
+                      onClick={(e) => { e.preventDefault(); handleSettingsAction('logout'); }}
+                    >
+                      Logout
+                    </a>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              currentPath !== '/dashboard' && (
-                <a href="/dashboard" className="navbar-link navbar-login-link dashboard-link" onClick={closeMenu}>Dashboard</a>
               )
-            )
-          ) : (
+            }
+
+            if (!isOnAnyDashboard) {
+              return (
+                <a 
+                  href={isClubAdmin && clubUsername ? `/club/${clubUsername}?dashboard=true` : '/dashboard'} 
+                  className="navbar-link navbar-login-link dashboard-link" 
+                  onClick={closeMenu}
+                >
+                  Dashboard
+                </a>
+              )
+            }
+
+            return null
+          })() : (
             <a href="/login" className="navbar-link navbar-login-link" onClick={closeMenu}>Log In</a>
           )}
         </div>

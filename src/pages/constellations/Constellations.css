@@ -1,24 +1,25 @@
 .constellations-route-layout {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
   width: 100%;
   position: relative;
-  background: #02020500;
+  background: #00000000;
   box-sizing: border-box;
-  overflow: hidden;
 }
 
 .constellations-page-container {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  height: calc(100vh - 80px);
+  min-height: calc(100vh - 80px);
+  flex-shrink: 0;
   width: 100%;
   position: relative;
   box-sizing: border-box;
-  padding-top: 80px; /* Offset for navbar */
-  padding-bottom: 12px;
-  overflow: hidden;
+  padding-top: 80px;
+  /* Offset for navbar */
+  padding-bottom: 24px;
 }
 
 .constellations-split-view {
@@ -42,31 +43,25 @@
   overflow: hidden;
 
   /* ── Refraction: subtle diagonal gradient simulating light pass-through */
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0.02) 40%,
-    rgba(0, 0, 0, 0.5) 100%
-  );
+  background: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.07) 0%,
+      rgba(255, 255, 255, 0.02) 20%,
+      rgba(0, 0, 0, 0.2) 30%,
+      rgba(0, 0, 0, 0.5) 60%,
+      rgba(0, 0, 0, 0.72) 100%);
+  backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
 
-  /* ── Light Angle: brighter top-left edge, dimmer bottom-right */
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  border-left: 1px solid rgba(255, 255, 255, 0.24);
-  border-right: 1px solid rgba(255, 255, 255, 0.23);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  /* ── Light Angle: brighter top-left edge, directional specular highlights */
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.42);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
 
   /* ── Layered Shadows ── */
   box-shadow:
-    /* Frost: soft white inset wash */
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.08),
-    /* Depth: inner edge darkness for glass thickness */
+    inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.35),
     inset 0 -4px 12px -4px rgba(0, 0, 0, 0.4),
-    inset 0 2px 8px -2px rgba(255, 255, 255, 0.04),
-    /* Dispersion: faint cool-blue outer glow */
-    0 0 20px -4px rgba(140, 160, 255, 0.06),
-    /* Splay: wide ambient shadow for lift off background */
-    0 8px 32px -8px rgba(0, 0, 0, 0.5),
-    0 2px 8px -2px rgba(0, 0, 0, 0.3);
+    0 20px 50px rgba(0, 0, 0, 0.75);
 }
 
 /* Left Section: Sidebar Outer Card Container (32% Width on Desktop) */
@@ -101,8 +96,12 @@
 .constellation-search-box {
   position: relative;
   width: 100%;
-  background: rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(240, 240, 250, 0.25);
+  background: rgba(0, 0, 0, 0.25);
+  backdrop-filter: url(#glass-displacement) blur(12px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.32);
+  border-left: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 4px;
   padding: 10px 14px 10px 42px;
   display: flex;
@@ -112,7 +111,7 @@
 }
 
 .constellation-search-box:focus-within {
-  border-color: rgba(255, 255, 255, 0.6);
+  border-color: rgba(252, 254, 237, 0.75);
 }
 
 .search-icon-span {
@@ -120,7 +119,7 @@
   left: 14px;
   top: 50%;
   transform: translateY(-50%);
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   display: flex;
   align-items: center;
   pointer-events: none;
@@ -138,14 +137,14 @@
 }
 
 .search-input::placeholder {
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
 }
 
 .search-clear-btn {
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   font-size: 12px;
   padding: 2px 6px;
@@ -185,8 +184,13 @@
 
 /* Constellation Item Card - Exactly 4px Border Radius */
 .constellation-item-card {
-  background: rgba(0, 0, 0, 0.03);
-  border: 1px solid rgba(240, 240, 250, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  backdrop-filter: url(#glass-displacement) blur(8px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.15);
   border-radius: 4px;
   padding: 14px 16px;
   display: flex;
@@ -199,11 +203,13 @@
 }
 
 .constellation-item-card:hover {
-  border-color: rgba(255, 255, 255, 0.6);
+  border-color: rgba(252, 254, 237, 0.75);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .constellation-item-card.active {
-  border-color: rgba(255, 255, 255, 0.8);
+  border-color: rgba(252, 254, 237, 0.95);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .constellation-english-name {
@@ -217,7 +223,7 @@
 .constellation-latin-sub {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   font-style: italic;
   line-height: 1;
   text-align: right;
@@ -226,7 +232,7 @@
 .no-results-msg {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   text-align: center;
   padding: 30px 10px;
 }
@@ -246,7 +252,7 @@
 .main-content-top {
   height: calc(60% - 10px);
   width: 100%;
-  background: #000000;
+  background: rgba(2, 3, 8, 0.7);
   touch-action: none;
   overscroll-behavior: contain;
   user-select: none;
@@ -278,19 +284,22 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 10;
-  display: flex !important; /* Ensure it overrides display:none from Clubs.css if there is any leak */
+  display: flex !important;
+  /* Ensure it overrides display:none from Clubs.css if there is any leak */
 }
 
 .map-style-selector {
-  background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(240, 240, 250, 0.15);
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: url(#glass-displacement) blur(16px) saturate(140%);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.45);
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 30px;
   padding: 4px;
   display: flex;
   gap: 2px;
-  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 35px rgba(0, 0, 0, 0.7), inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
 }
 
 .style-btn {
@@ -298,7 +307,7 @@
   border: none;
   border-radius: 20px;
   padding: 8px 16px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 11px;
   text-transform: uppercase;
@@ -323,7 +332,7 @@
   right: 18px;
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 14px;
-  color: rgba(252, 254, 237, 0.2);
+  color: rgba(252, 254, 237, 0.75);
   letter-spacing: 1px;
   text-transform: uppercase;
   pointer-events: none;
@@ -337,13 +346,15 @@
   left: 20px;
   z-index: 12;
   width: 220px;
-  background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(6, 6, 14, 0.88) 100%);
+  backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
   border: 1px solid rgba(168, 85, 247, 0.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.45);
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   padding: 14px 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 15px rgba(168, 85, 247, 0.15);
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75), inset 0 1px 1.5px rgba(255, 255, 255, 0.35), 0 0 15px rgba(168, 85, 247, 0.15);
   animation: starCardFadeIn 0.25s ease;
   box-sizing: border-box;
 }
@@ -353,6 +364,7 @@
     opacity: 0;
     transform: translateY(8px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -391,7 +403,7 @@
 .star-card-close {
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   font-size: 12px;
   padding: 0;
@@ -417,7 +429,7 @@
 .star-detail-label {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .star-detail-val {
@@ -432,10 +444,12 @@
     r: 8px;
     opacity: 1;
   }
+
   50% {
     r: 16px;
     opacity: 0.4;
   }
+
   100% {
     r: 8px;
     opacity: 1;
@@ -494,7 +508,7 @@
 .info-latin-name {
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.45);
+  color: rgba(252, 254, 237, 0.85);
   font-style: italic;
 }
 
@@ -508,7 +522,7 @@
 .info-tag {
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 4px;
@@ -520,7 +534,7 @@
 .info-description {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.55);
+  color: rgba(252, 254, 237, 0.85);
   line-height: 1.6;
   margin: 0;
 }
@@ -536,7 +550,7 @@
   font-size: 11px;
   letter-spacing: 1.5px;
   text-transform: uppercase;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .info-stars-chips {
@@ -564,7 +578,7 @@
 .chip-star-mag {
   font-family: 'D-Din', sans-serif;
   font-size: 10px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .info-mythology-section {
@@ -576,7 +590,7 @@
 .info-mythology-text {
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   line-height: 1.6;
   margin: 0;
 }

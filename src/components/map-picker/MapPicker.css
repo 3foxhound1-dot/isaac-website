@@ -1,0 +1,208 @@
+/* MapPicker Container */
+.club-map-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Search Header Bar */
+.club-map-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.club-map-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(252, 254, 237, 0.16);
+  border-radius: 4px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.club-map-search-input-wrap:focus-within {
+  border-color: #fcfeed;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.club-map-search-icon {
+  color: rgba(252, 254, 237, 0.4);
+  flex-shrink: 0;
+}
+
+.club-map-search-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: #fcfeed;
+  font-family: 'D-Din', sans-serif;
+  font-size: 13px;
+  padding: 10px 0;
+  outline: none;
+  width: 100%;
+}
+
+.club-map-search-input::placeholder {
+  color: rgba(252, 254, 237, 0.35);
+}
+
+.club-map-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(252, 254, 237, 0.2);
+  border-radius: 4px;
+  color: #fcfeed;
+  font-family: 'D-Din-Bold', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  padding: 10px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.club-map-btn:hover:not(:disabled) {
+  border-color: #fcfeed;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.club-map-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Viewport Surface */
+.club-map-viewport-wrapper {
+  position: relative;
+  width: 100%;
+  height: 320px;
+  border: 1px solid rgba(252, 254, 237, 0.16);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #090a0d;
+  box-sizing: border-box;
+}
+
+.club-map-surface {
+  width: 100%;
+  height: 100%;
+  background: #090a0d;
+}
+
+/* Center Pin Reticle */
+.club-map-center-reticle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.club-reticle-pulse {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(252, 254, 237, 0.8);
+  box-shadow: 0 0 10px rgba(252, 254, 237, 0.9);
+}
+
+.club-reticle-pin {
+  display: block;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7));
+}
+
+/* Coordinate Overlay Badge */
+.club-map-overlay-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(10, 11, 14, 0.85);
+  border: 1px solid rgba(252, 254, 237, 0.18);
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: #fcfeed;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+}
+
+.club-coords-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #38ef7d;
+  flex-shrink: 0;
+}
+
+/* Footer Status */
+.club-map-footer-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.club-map-instruction {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: rgba(252, 254, 237, 0.45);
+}
+
+.club-map-status-msg {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  color: #38ef7d;
+}
+
+.club-map-status-msg.resolving {
+  color: rgba(252, 254, 237, 0.7);
+}
+
+@media (max-width: 640px) {
+  .club-map-viewport-wrapper {
+    height: 250px;
+  }
+
+  .club-map-search-bar {
+    flex-wrap: wrap;
+  }
+
+  .club-map-search-input-wrap {
+    width: 100%;
+    flex: auto;
+  }
+
+  .club-map-btn {
+    flex: 1;
+  }
+}

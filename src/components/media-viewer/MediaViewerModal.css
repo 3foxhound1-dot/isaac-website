@@ -1,0 +1,169 @@
+/* ── ULTRA-MINIMAL FULLSCREEN MEDIA VIEWER OVERLAY ── */
+
+.minimal-viewer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: url(#glass-displacement) blur(24px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(24px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  box-sizing: border-box;
+  cursor: zoom-out;
+}
+
+/* ── Minimal "X" Close Button ── */
+.minimal-viewer-close-btn {
+  position: fixed;
+  top: 24px;
+  right: 28px;
+  z-index: 1000001;
+  background: transparent;
+  border: none;
+  color: #fcfeed;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 26px;
+  font-weight: 300;
+  line-height: 1;
+  cursor: pointer;
+  padding: 10px;
+  opacity: 0.75;
+  transition: opacity 0.2s ease, color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.minimal-viewer-close-btn:hover {
+  opacity: 1;
+  color: #ffffff;
+}
+
+/* ── Pure Media Presentation ── */
+.minimal-viewer-content {
+  max-width: 92vw;
+  max-height: 92vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: default;
+  will-change: transform, opacity;
+}
+
+.minimal-viewer-img {
+  max-width: 92vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+  border-radius: 4px;
+  user-select: none;
+  pointer-events: auto;
+}
+
+/* ── 3D Model Presentation ── */
+.minimal-viewer-3d-stage {
+  width: 82vw;
+  height: 80vh;
+  max-width: 850px;
+  max-height: 680px;
+  position: relative;
+  cursor: grab;
+}
+
+.minimal-viewer-3d-stage:active {
+  cursor: grabbing;
+}
+
+.minimal-viewer-3d-canvas-wrap {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+
+.minimal-viewer-3d-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+/* ── Gallery MorphSlider Presentation ── */
+.minimal-viewer-gallery-stage {
+  width: 90vw;
+  height: 84vh;
+  max-width: 1200px;
+  max-height: 780px;
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #09090d;
+}
+
+.minimal-viewer-gallery-stage .morph-slider {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+/* Gallery-specific navigation button styling */
+.minimal-viewer-gallery-stage .morph-slider-controls {
+  padding: 0 20px;
+  z-index: 10;
+}
+
+.minimal-viewer-gallery-stage .morph-slider-btn {
+  width: 46px;
+  height: 46px;
+  background: rgba(14, 14, 18, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  color: #fcfeed;
+}
+
+.minimal-viewer-gallery-stage .morph-slider-btn:hover {
+  background: rgba(26, 26, 34, 0.9);
+  border-color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .minimal-viewer-overlay {
+    padding: 16px;
+  }
+
+  .minimal-viewer-close-btn {
+    top: 16px;
+    right: 16px;
+    font-size: 22px;
+  }
+
+  .minimal-viewer-3d-stage {
+    width: 92vw;
+    height: 65vh;
+  }
+
+  .minimal-viewer-gallery-stage {
+    width: 95vw;
+    height: 74vh;
+    border-radius: 6px;
+  }
+
+  .minimal-viewer-gallery-stage .morph-slider-controls {
+    padding: 0 10px;
+  }
+
+  .minimal-viewer-gallery-stage .morph-slider-btn {
+    width: 38px;
+    height: 38px;
+  }
+}
+

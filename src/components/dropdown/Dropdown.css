@@ -28,7 +28,7 @@
 
 .dropdown-trigger-btn .chevron {
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .dropdown-options-list {
@@ -36,8 +36,9 @@
   top: calc(100% + 6px);
   left: 0;
   width: 100%;
-  background: rgba(0, 0, 0, 0.95);
-  backdrop-filter: blur(20px);
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: url(#glass-displacement) blur(20px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px);
   border: 1px solid rgba(240, 240, 250, 0.25);
   border-radius: 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
@@ -80,7 +81,7 @@
 .option-item {
   background: transparent;
   border: none;
-  color: rgba(252, 254, 237, 0.85);
+  color: #fcfeed;
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
   padding: 8px 12px;
@@ -97,7 +98,7 @@
 
 .option-item.other-option {
   border-top: 1px solid rgba(240, 240, 250, 0.08);
-  color: rgba(252, 254, 237, 0.60);
+  color: rgba(252, 254, 237, 0.85);
   border-radius: 0 0 4px 4px;
 }
 
@@ -107,7 +108,7 @@
 }
 
 .no-options-found {
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   text-align: center;

@@ -7,7 +7,8 @@ import Footer from './components/footer/footer'
 import Clubs from './pages/clubs/Clubs'
 import About from './pages/about/About'
 import Login from './pages/login/Login'
-import Onboarding from './pages/onboarding/Onboarding'
+import UserOnboarding from './pages/onboarding/UserOnboarding'
+import ClubOnboarding from './pages/onboarding/ClubOnboarding'
 import UserProfile from './pages/profile/UserProfile'
 import ClubProfile from './pages/club-profile/ClubProfile'
 import UserDashboard from './pages/dashboard/user/UserDashboard'
@@ -18,11 +19,16 @@ import Gallery from './pages/gallery/Gallery'
 import Publications from './pages/publications/Publications'
 import Constellations from './pages/constellations/Constellations'
 import Team from './pages/team/Team'
+import FAQ from './pages/faq/FAQ'
+import Privacy from './pages/privacy/Privacy'
+import Terms from './pages/terms/Terms'
+import CookieConsent from './components/cookie-consent/CookieConsent'
 import NotFound from './pages/not-found/NotFound'
 import ErrorBoundary from './components/error-boundary/ErrorBoundary'
-import { onIdTokenChanged } from 'firebase/auth'
-import { auth } from './firebase'
+import Logo3D from './components/logo-3d/Logo3D'
+import { supabase } from './supabase'
 import { usePerformanceTier } from './hooks/usePerformanceTier'
+import { MediaViewerProvider, MediaViewerModal } from './components/media-viewer'
 import './App.css'
 
 function App() {
@@ -38,8 +44,12 @@ function App() {
   // Check if currentPath is a dynamic user profile route
   const getProfileUsername = (path: string): string | null => {
     const segments = path.split('/').filter(Boolean)
-    const systemPages = ['home', 'clubs', 'about', 'login', 'onboarding', 'dashboard', 'events', 'resources', 'gallery', 'publications', 'constellations', 'team', 'club']
+    const systemPages = ['home', 'clubs', 'about', 'login', 'onboarding', 'dashboard', 'events', 'resources', 'gallery', 'publications', 'constellations', 'team', 'club', 'faq', 'privacy', 'terms']
     if (segments.length === 1 && !systemPages.includes(segments[0])) {
+      const role = localStorage.getItem('isaac_role') || ''
+      if (role === 'Club Admin') {
+        return null // Club admins do not have an individual voyager UserProfile
+      }
       const loggedInUser = (localStorage.getItem('isaac_username') || '').toLowerCase()
       const target = segments[0].toLowerCase()
       if (target.startsWith('@') || (loggedInUser && target === loggedInUser)) {
@@ -49,7 +59,7 @@ function App() {
     return null
   }
 
-  // Check if currentPath is a dynamic public club profile route
+  // Check if currentPath is a dynamic club profile / dashboard route (/club/:clubusername)
   const getClubProfileUsername = (path: string): string | null => {
     const segments = path.split('/').filter(Boolean)
     if (segments.length === 2 && segments[0] === 'club') {
@@ -75,6 +85,9 @@ function App() {
                       path === '/publications' || 
                       path === '/constellations' || 
                       path === '/team' || 
+                      path === '/faq' || 
+                      path === '/privacy' || 
+                      path === '/terms' || 
                       getProfileUsername(path) !== null ||
                       getClubProfileUsername(path) !== null
     if (isSpecial) return 'home'
@@ -85,11 +98,40 @@ function App() {
     return 'hero'
   })
 
+  // Redirect bare /resources or /constellations if entered directly
+  useEffect(() => {
+    if (window.location.pathname === '/constellations') {
+      window.history.replaceState(null, '', '/resources?type=constellations')
+      setCurrentPath('/resources')
+      setCurrentSearch('?type=constellations')
+    } else if (window.location.pathname === '/resources' && !window.location.search) {
+      window.history.replaceState(null, '', '/resources?type=all-resources')
+      setCurrentSearch('?type=all-resources')
+    }
+  }, [])
+
   // Synchronize history state and links click interception
   useEffect(() => {
     const handlePopState = () => {
-      setCurrentPath(window.location.pathname)
-      setCurrentSearch(window.location.search)
+      const applyPop = () => {
+        let p = window.location.pathname
+        let s = window.location.search
+        if (p === '/constellations') {
+          p = '/resources'
+          s = '?type=constellations'
+          window.history.replaceState(null, '', '/resources?type=constellations')
+        } else if (p === '/resources' && !s) {
+          s = '?type=all-resources'
+          window.history.replaceState(null, '', '/resources?type=all-resources')
+        }
+        setCurrentPath(p)
+        setCurrentSearch(s)
+      }
+      if (document.startViewTransition) {
+        document.startViewTransition(applyPop)
+      } else {
+        applyPop()
+      }
     }
 
     const handleLinkClick = (e: MouseEvent) => {
@@ -112,42 +154,64 @@ function App() {
                            path === '/resources' || 
                            path === '/gallery' || 
                            path === '/publications' || 
-                           path === '/constellations' ||
-                           path === '/team'
+                           path === '/constellations' || 
+                           path === '/team' ||
+                           path === '/faq' ||
+                           path === '/privacy' ||
+                           path === '/terms'
 
           // Intercept page route changes to prevent full refresh
           if (isSystem || isProfile || isClubProfile) {
             e.preventDefault()
-            window.history.pushState(null, '', path + url.search + url.hash)
-            setCurrentPath(path)
-            setCurrentSearch(url.search)
-            setStage('home')
-            window.dispatchEvent(new Event('popstate'))
-            
-            // If there's a hash, scroll to it
-            if (url.hash) {
-              setTimeout(() => {
-                const el = document.querySelector(url.hash)
-                if (el) el.scrollIntoView({ behavior: 'smooth' })
-              }, 100)
+
+            const applyRoute = () => {
+              let targetPath = path
+              let targetSearch = url.search
+              if (path === '/constellations') {
+                targetPath = '/resources'
+                targetSearch = '?type=constellations'
+              } else if (path === '/resources' && !targetSearch) {
+                targetSearch = '?type=all-resources'
+              }
+
+              window.history.pushState(null, '', targetPath + targetSearch + url.hash)
+              setCurrentPath(targetPath)
+              setCurrentSearch(targetSearch)
+              setStage('home')
+              window.scrollTo(0, 0)
+
+              // If there's a hash, scroll to it
+              if (url.hash) {
+                setTimeout(() => {
+                  const el = document.querySelector(url.hash)
+                  if (el) el.scrollIntoView({ behavior: 'smooth' })
+                }, 100)
+              }
+            }
+
+            // Use View Transitions API for smooth cross-fade when supported
+            if (document.startViewTransition) {
+              document.startViewTransition(applyRoute)
+            } else {
+              applyRoute()
             }
           }
         }
       }
     }
 
-    const unsubscribeAuth = onIdTokenChanged(auth, (firebaseUser) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
       const role = localStorage.getItem('isaac_role')
-      // If user account is deleted in Firebase Auth Console while logged in:
-      if (isLoggedIn && role === 'user' && !firebaseUser) {
+      // If user account is logged out or session terminated:
+      if (isLoggedIn && role === 'user' && (event === 'SIGNED_OUT' || (!session && event === 'INITIAL_SESSION'))) {
         localStorage.removeItem('isaac_logged_in')
         localStorage.removeItem('isaac_uid')
         localStorage.removeItem('isaac_email')
         localStorage.removeItem('isaac_fullname')
         localStorage.removeItem('isaac_avatar')
         localStorage.removeItem('isaac_onboarded')
-        sessionStorage.setItem('isaac_toast_notice', 'Firebase Auth account session has been terminated.')
+        sessionStorage.setItem('isaac_toast_notice', 'Auth account session has been terminated.')
         setCurrentPath('/home')
         window.history.pushState(null, '', '/home')
       }
@@ -157,7 +221,7 @@ function App() {
     document.addEventListener('click', handleLinkClick)
 
     return () => {
-      unsubscribeAuth()
+      authListener.subscription.unsubscribe()
       window.removeEventListener('popstate', handlePopState)
       document.removeEventListener('click', handleLinkClick)
     }
@@ -169,7 +233,40 @@ function App() {
 
     const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
     const isOnboarded = localStorage.getItem('isaac_onboarded') === 'true'
+    const role = localStorage.getItem('isaac_role') || ''
+    const isClub = role === 'Club Admin'
+    const clubUser = localStorage.getItem('isaac_username') || ''
     const isProfilePath = getProfileUsername(currentPath) !== null
+    const currentClubHandle = getClubProfileUsername(currentPath)
+    const isClubDashPath = currentClubHandle !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
+
+    // Strict Rule: If club is logged in, they can NEVER access user login, user onboarding, or club onboarding!
+    if (isLoggedIn && isClub && (currentPath === '/login' || currentPath === '/onboarding')) {
+      const target = `/club/${clubUser}?dashboard=true`
+      window.history.replaceState(null, '', target)
+      setCurrentPath(`/club/${clubUser}`)
+      setCurrentSearch('?dashboard=true')
+      return
+    }
+
+    // If club admin tries to access generic /dashboard, redirect to their club admin dashboard
+    if (isLoggedIn && isClub && currentPath === '/dashboard') {
+      const target = `/club/${clubUser}?dashboard=true`
+      window.history.replaceState(null, '', target)
+      setCurrentPath(`/club/${clubUser}`)
+      setCurrentSearch('?dashboard=true')
+      return
+    }
+
+    // If someone visits /club/:clubusername?dashboard=true, verify they are authorized as that club's admin
+    if (isClubDashPath) {
+      if (!isLoggedIn || !isClub || clubUser.toLowerCase() !== (currentClubHandle || '').toLowerCase()) {
+        window.history.replaceState(null, '', '/login?role=club')
+        setCurrentPath('/login')
+        setCurrentSearch('?role=club')
+        return
+      }
+    }
 
     const onboardingRole = new URLSearchParams(currentSearch || window.location.search).get('role')
     const isValidOnboardingRole = onboardingRole === 'user' || onboardingRole === 'club'
@@ -179,33 +276,53 @@ function App() {
         window.history.pushState(null, '', '/login')
         setCurrentPath('/login')
         setCurrentSearch('')
-      } else if (currentPath === '/dashboard') {
+      } else if (!isOnboarded) {
+        const targetOnboarding = isClub ? '/onboarding?role=club' : '/onboarding?role=user'
+        window.history.pushState(null, '', targetOnboarding)
+        setCurrentPath('/onboarding')
+        setCurrentSearch(isClub ? '?role=club' : '?role=user')
+      } else if (currentPath === '/dashboard' && !isClub) {
         const params = new URLSearchParams(window.location.search)
-        if (!params.has('roll')) {
-          const role = localStorage.getItem('isaac_role') || ''
-          const isClub = role === 'Club Admin'
-          const targetQuery = isClub ? '?roll=club' : '?roll=user'
-          window.history.pushState(null, '', `/dashboard${targetQuery}`)
-          setCurrentSearch(targetQuery)
+        if (!params.has('role')) {
+          window.history.pushState(null, '', `/dashboard?role=user`)
+          setCurrentSearch('?role=user')
         }
       }
     } else if (currentPath === '/onboarding') {
       if (isValidOnboardingRole && isLoggedIn && isOnboarded) {
-        const role = localStorage.getItem('isaac_role') || ''
-        const isClub = role === 'Club Admin'
-        const targetQuery = isClub ? '?roll=club' : '?roll=user'
-        window.history.pushState(null, '', `/dashboard${targetQuery}`)
-        setCurrentPath('/dashboard')
-        setCurrentSearch(targetQuery)
+        if (isClub) {
+          window.history.pushState(null, '', `/club/${clubUser}?dashboard=true`)
+          setCurrentPath(`/club/${clubUser}`)
+          setCurrentSearch('?dashboard=true')
+        } else {
+          window.history.pushState(null, '', `/dashboard?role=user`)
+          setCurrentPath('/dashboard')
+          setCurrentSearch('?role=user')
+        }
       }
     } else if (currentPath === '/login') {
       if (isLoggedIn) {
-        const role = localStorage.getItem('isaac_role') || ''
-        const isClub = role === 'Club Admin'
-        const targetQuery = isClub ? '?roll=club' : '?roll=user'
-        window.history.pushState(null, '', `/dashboard${targetQuery}`)
-        setCurrentPath('/dashboard')
-        setCurrentSearch(targetQuery)
+        if (isClub) {
+          if (isOnboarded) {
+            window.history.pushState(null, '', `/club/${clubUser}?dashboard=true`)
+            setCurrentPath(`/club/${clubUser}`)
+            setCurrentSearch('?dashboard=true')
+          } else {
+            window.history.pushState(null, '', `/onboarding?role=club`)
+            setCurrentPath('/onboarding')
+            setCurrentSearch('?role=club')
+          }
+        } else {
+          if (isOnboarded) {
+            window.history.pushState(null, '', `/dashboard?role=user`)
+            setCurrentPath('/dashboard')
+            setCurrentSearch('?role=user')
+          } else {
+            window.history.pushState(null, '', `/onboarding?role=user`)
+            setCurrentPath('/onboarding')
+            setCurrentSearch('?role=user')
+          }
+        }
       }
     }
   }, [currentPath, currentSearch, stage])
@@ -223,6 +340,10 @@ function App() {
                       path === '/gallery' || 
                       path === '/publications' || 
                       path === '/constellations' || 
+                      path === '/team' || 
+                      path === '/faq' || 
+                      path === '/privacy' || 
+                      path === '/terms' || 
                       getProfileUsername(path) !== null ||
                       getClubProfileUsername(path) !== null
                       
@@ -231,6 +352,142 @@ function App() {
       setCurrentPath('/home')
     }
   }, [stage])
+
+  // Dynamic SEO metadata per route: Title (Item 10), Meta Description (Item 11), Canonical URI (Item 14)
+  useEffect(() => {
+    interface RouteSEO {
+      title: string
+      description: string
+    }
+
+    const routeMeta: Record<string, RouteSEO> = {
+      '/': {
+        title: 'ISAAC — Indian Synergy of Astronomy & Astrophysics Clubs',
+        description: 'Indian Synergy of Astronomy & Astrophysics Clubs (ISAAC) — a nationwide network connecting student observatories, astronomy societies, open research pipelines, and dark-sky expeditions across India.'
+      },
+      '/home': {
+        title: 'ISAAC — Indian Synergy of Astronomy & Astrophysics Clubs',
+        description: 'Indian Synergy of Astronomy & Astrophysics Clubs (ISAAC) — a nationwide network connecting student observatories, astronomy societies, open research pipelines, and dark-sky expeditions across India.'
+      },
+      '/about': {
+        title: 'About ISAAC | Observational Synergy & Mission',
+        description: 'Discover ISAAC’s mission to unite collegiate astronomy clubs, student researchers, and amateur observatories across India into a shared scientific ecosystem.'
+      },
+      '/clubs': {
+        title: 'Clubs & Chapters Directory | ISAAC',
+        description: 'Explore collegiate astronomy and astrophysics chapters across 28 states and Union Territories in India. Connect with campus observatories and student leaders.'
+      },
+      '/events': {
+        title: 'Astronomical Expeditions & Star Parties | ISAAC',
+        description: 'Participate in national star parties, Hanle dark-sky expeditions, eclipse chase missions, telescope workshops, and astrophysics symposia.'
+      },
+      '/resources': {
+        title: 'Open Science Archives & Tooling | ISAAC',
+        description: 'Access curated astrophysical archives, photometric data reduction notebooks, telescope blueprints, and open-source reduction scripts.'
+      },
+      '/gallery': {
+        title: 'Astrophotography Gallery | ISAAC',
+        description: 'High-resolution deep-sky exposures, planetary transits, and nightscape astrophotography captured by students across Indian observatories.'
+      },
+      '/constellations': {
+        title: 'Interactive Constellations & Sky Map | ISAAC',
+        description: 'Interactive celestial sphere and star charts mapping stellar coordinates, Indian sky lore, and deep-sky observation targets.'
+      },
+      '/team': {
+        title: 'Coordination Council & Scientific Leads | ISAAC',
+        description: 'Meet the student coordinators, research advisors, and technical architects powering the ISAAC national network.'
+      },
+      '/publications': {
+        title: 'Research Publications & Bulletins | ISAAC',
+        description: 'Student-led astronomy research papers, observational bulletins, and variable star photometry reports published by ISAAC members.'
+      },
+      '/faq': {
+        title: 'Frequently Asked Questions (FAQ) | ISAAC',
+        description: 'Everything you need to know about joining ISAAC, affiliating college clubs, dark-sky expeditions, open science resources, and membership.'
+      },
+      '/privacy': {
+        title: 'Privacy Policy & Data Telemetry | ISAAC',
+        description: 'Read ISAAC’s data protection practices, student privacy safeguards, minimal telemetry policies, and security commitments.'
+      },
+      '/terms': {
+        title: 'Terms of Service & Community Code | ISAAC',
+        description: 'Review the rules, academic conduct standards, open science licensing, and dark-sky safety protocols for ISAAC chapters and members.'
+      },
+      '/login': {
+        title: 'Member & Chapter Portal | ISAAC',
+        description: 'Access the ISAAC student dashboard or club management portal to coordinate expeditions, log observations, and manage chapter profiles.'
+      },
+      '/onboarding': {
+        title: 'Member Onboarding | ISAAC',
+        description: 'Complete your profile setup to connect with local astronomy chapters, equipment exchanges, and research cohorts.'
+      },
+      '/dashboard': {
+        title: 'Mission Control Dashboard | ISAAC',
+        description: 'Monitor your observational logs, equipment inventory, affiliated chapter telemetry, and upcoming national campaigns.'
+      }
+    }
+
+    const isCurrentClubDashboard = clubProfileUsername !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
+    const currentMeta = routeMeta[currentPath] || {
+      title: profileUsername 
+        ? `@${profileUsername} | ISAAC Astronomer` 
+        : clubProfileUsername 
+          ? (isCurrentClubDashboard ? `${clubProfileUsername.toUpperCase()} Club Dashboard | ISAAC` : `${clubProfileUsername.toUpperCase()} Chapter | ISAAC`)
+          : 'ISAAC — Indian Synergy of Astronomy & Astrophysics Clubs',
+      description: 'Indian Synergy of Astronomy & Astrophysics Clubs (ISAAC) — nationwide network connecting student observatories and researchers across India.'
+    }
+
+    let metaTitle = currentMeta.title
+    let metaDescription = currentMeta.description
+
+    if (currentPath === '/resources') {
+      const resType = new URLSearchParams(currentSearch || window.location.search).get('type')
+      if (resType === 'constellations') {
+        metaTitle = 'Interactive Constellations & Sky Map | ISAAC'
+        metaDescription = 'Interactive celestial sphere and star charts mapping stellar coordinates, Indian sky lore, and deep-sky observation targets.'
+      } else {
+        metaTitle = 'Open Science Archives & Tooling | ISAAC'
+        metaDescription = 'Access curated astrophysical archives, photometric data reduction notebooks, telescope blueprints, and open-source reduction scripts.'
+      }
+    }
+
+    // 1. Dynamic Title (Item 10)
+    document.title = metaTitle
+
+    // 2. Dynamic Meta Description (Item 11)
+    let descTag = document.querySelector('meta[name="description"]')
+    if (!descTag) {
+      descTag = document.createElement('meta')
+      descTag.setAttribute('name', 'description')
+      document.head.appendChild(descTag)
+    }
+    descTag.setAttribute('content', metaDescription)
+
+    // OpenGraph & Twitter tags
+    const ogTitle = document.querySelector('meta[property="og:title"]')
+    if (ogTitle) ogTitle.setAttribute('content', metaTitle)
+    const ogDesc = document.querySelector('meta[property="og:description"]')
+    if (ogDesc) ogDesc.setAttribute('content', metaDescription)
+    const twTitle = document.querySelector('meta[name="twitter:title"]')
+    if (twTitle) twTitle.setAttribute('content', metaTitle)
+    const twDesc = document.querySelector('meta[name="twitter:description"]')
+    if (twDesc) twDesc.setAttribute('content', metaDescription)
+
+    // 3. Dynamic Canonical URL (Item 14)
+    const canonicalHref = `https://isaac.space${currentPath === '/' ? '' : currentPath}${currentSearch ? currentSearch : ''}`
+    let canonicalTag = document.querySelector('link[rel="canonical"]')
+    if (!canonicalTag) {
+      canonicalTag = document.createElement('link')
+      canonicalTag.setAttribute('rel', 'canonical')
+      document.head.appendChild(canonicalTag)
+    }
+    canonicalTag.setAttribute('href', canonicalHref)
+
+    const ogUrl = document.querySelector('meta[property="og:url"]')
+    if (ogUrl) ogUrl.setAttribute('content', canonicalHref)
+    const twUrl = document.querySelector('meta[name="twitter:url"]')
+    if (twUrl) twUrl.setAttribute('content', canonicalHref)
+  }, [currentPath, profileUsername, clubProfileUsername])
 
   const handleDiveIn = () => {
     const tl = gsap.timeline()
@@ -280,27 +537,50 @@ function App() {
 
 
   const handleOnboardingComplete = (username: string) => {
-    const path = `/${username}`
-    window.history.pushState(null, '', path)
+    const role = localStorage.getItem('isaac_role') || ''
+    if (role === 'Club Admin') {
+      const path = `/club/${username}`
+      const search = '?dashboard=true'
+      window.history.pushState(null, '', path + search)
+      setCurrentPath(path)
+      setCurrentSearch(search)
+      return
+    }
+    const path = '/dashboard'
+    const search = '?role=user'
+    window.history.pushState(null, '', path + search)
     setCurrentPath(path)
+    setCurrentSearch(search)
   }
 
-  const handleSignOut = () => {
-    localStorage.removeItem('isaac_logged_in')
-    localStorage.removeItem('isaac_username')
-    localStorage.removeItem('isaac_fullname')
-    localStorage.removeItem('isaac_institution')
-    localStorage.removeItem('isaac_role')
-    localStorage.removeItem('isaac_state')
-    localStorage.removeItem('isaac_bio')
-    localStorage.removeItem('isaac_onboarded')
+  const handleSignOut = async () => {
+    try {
+      await supabase.auth.signOut()
+    } catch (e) {
+      console.warn('Supabase sign out error:', e)
+    }
+
+    const cookieConsent = localStorage.getItem('isaac_cookie_consent')
+    localStorage.clear()
+    if (cookieConsent) {
+      localStorage.setItem('isaac_cookie_consent', cookieConsent)
+    }
+    sessionStorage.clear()
 
     window.history.pushState(null, '', '/home')
     setCurrentPath('/home')
+    setCurrentSearch('')
+    window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
+  const currentResourceType = new URLSearchParams(currentSearch || window.location.search).get('type')
+  const isConstellations = (currentPath === '/resources' && currentResourceType === 'constellations') || currentPath === '/constellations'
+  const isClubDashboard = clubProfileUsername !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
+  const isDashboardActive = currentPath === '/dashboard' || isClubDashboard
+
   return (
-    <div className={`app-container ${stage === 'home' ? 'home-active' : ''} ${currentPath === '/constellations' ? 'constellations-active' : ''} ${currentPath === '/dashboard' ? 'dashboard-active' : ''} perf-${perfTier}`}>
+    <MediaViewerProvider>
+      <div className={`app-container ${stage === 'home' ? 'home-active' : ''} ${isConstellations ? 'constellations-active' : ''} ${isDashboardActive ? 'dashboard-active' : ''} perf-${perfTier}`}>
       {/* 1. Hero Section Layer - Render only if stage is hero */}
       {stage === 'hero' && (
         <section className="hero-section">
@@ -333,7 +613,7 @@ function App() {
             style={stage === 'welcome' ? { opacity: 1 } : { opacity: 0, pointerEvents: 'none' }}
           >
             <h2 className="welcome-title">
-              Welcome to <img src="/logo/ISAAC logo.png" alt="ISAAC Logo" className="welcome-title-logo" />
+              Welcome to <Logo3D className="welcome-title-logo" alt="ISAAC Logo" />
             </h2>
             <p className="welcome-subtitle">Indian Synergy of Astronomy & Astrophysics Clubs</p>
             <p className="welcome-text">
@@ -349,7 +629,7 @@ function App() {
       {/* 3. Main Home/Clubs Page Section - Render when stage is home */}
       {stage === 'home' && (
         <>
-          <Navbar currentPath={currentPath} />
+          <Navbar currentPath={currentPath} currentSearch={currentSearch} />
           <div key={currentPath + currentSearch} className="route-transition-wrapper">
             {currentPath === '/clubs' && (
               <div className="clubs-route-layout">
@@ -370,8 +650,8 @@ function App() {
               </div>
             )}
             {currentPath === '/resources' && (
-              <div className="resources-route-layout">
-                <Resources />
+              <div className={isConstellations ? "constellations-route-layout" : "resources-route-layout"}>
+                {isConstellations ? <Constellations /> : <Resources />}
                 <Footer />
               </div>
             )}
@@ -399,13 +679,58 @@ function App() {
                 <Footer />
               </div>
             )}
-            {currentPath === '/login' && (
-              <div className="login-route-layout">
-                <Login search={currentSearch} />
+            {currentPath === '/faq' && (
+              <div className="faq-route-layout">
+                <FAQ />
                 <Footer />
               </div>
             )}
+            {currentPath === '/privacy' && (
+              <div className="privacy-route-layout">
+                <Privacy />
+                <Footer />
+              </div>
+            )}
+            {currentPath === '/terms' && (
+              <div className="terms-route-layout">
+                <Terms />
+                <Footer />
+              </div>
+            )}
+            {currentPath === '/login' && (() => {
+              const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
+              const role = localStorage.getItem('isaac_role') || ''
+              if (isLoggedIn && role === 'Club Admin') {
+                return (
+                  <div className="dashboard-route-layout">
+                    <ErrorBoundary>
+                      <ClubDashboard onSignOut={handleSignOut} />
+                    </ErrorBoundary>
+                    <Footer />
+                  </div>
+                )
+              }
+              return (
+                <div className="login-route-layout">
+                  <Login search={currentSearch} />
+                  <Footer />
+                </div>
+              )
+            })()}
             {currentPath === '/onboarding' && (() => {
+              const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
+              const userRole = localStorage.getItem('isaac_role') || ''
+              if (isLoggedIn && userRole === 'Club Admin') {
+                return (
+                  <div className="dashboard-route-layout">
+                    <ErrorBoundary>
+                      <ClubDashboard onSignOut={handleSignOut} />
+                    </ErrorBoundary>
+                    <Footer />
+                  </div>
+                )
+              }
+
               const role = new URLSearchParams(currentSearch || window.location.search).get('role')
               const isValidRole = role === 'user' || role === 'club'
 
@@ -418,9 +743,14 @@ function App() {
                 )
               }
 
+              const currentRole = new URLSearchParams(currentSearch || window.location.search).get('role')
               return (
                 <div className="onboarding-route-layout">
-                  <Onboarding onComplete={handleOnboardingComplete} />
+                  {currentRole === 'club' ? (
+                    <ClubOnboarding onComplete={handleOnboardingComplete} />
+                  ) : (
+                    <UserOnboarding onComplete={handleOnboardingComplete} />
+                  )}
                   <Footer />
                 </div>
               )
@@ -451,12 +781,25 @@ function App() {
                 </div>
               )
             })()}
-            {clubProfileUsername !== null && (
-              <div className="club-profile-route-layout">
-                <ClubProfile username={clubProfileUsername} />
-                <Footer />
-              </div>
-            )}
+            {clubProfileUsername !== null && (() => {
+              const isDashboard = new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true'
+              if (isDashboard) {
+                return (
+                  <div className="dashboard-route-layout">
+                    <ErrorBoundary>
+                      <ClubDashboard onSignOut={handleSignOut} />
+                    </ErrorBoundary>
+                    <Footer />
+                  </div>
+                )
+              }
+              return (
+                <div className="club-profile-route-layout">
+                  <ClubProfile username={clubProfileUsername} />
+                  <Footer />
+                </div>
+              )
+            })()}
             {profileUsername !== null && (
               <div className="profile-route-layout">
                 <UserProfile username={profileUsername} onSignOut={handleSignOut} />
@@ -476,6 +819,9 @@ function App() {
              currentPath !== '/publications' && 
              currentPath !== '/constellations' &&
              currentPath !== '/team' && 
+             currentPath !== '/faq' && 
+             currentPath !== '/privacy' && 
+             currentPath !== '/terms' && 
              currentPath !== '/login' && 
              currentPath !== '/onboarding' && 
              currentPath !== '/dashboard' && 
@@ -490,7 +836,7 @@ function App() {
         </>
       )}
 
-      {currentPath !== '/dashboard' && (
+      {!isDashboardActive && (
         <div className="background-wrapper">
           <Galaxy
             mouseRepulsion={false}
@@ -508,7 +854,10 @@ function App() {
           />
         </div>
       )}
+      <CookieConsent />
+      <MediaViewerModal />
     </div>
+    </MediaViewerProvider>
   )
 }
 

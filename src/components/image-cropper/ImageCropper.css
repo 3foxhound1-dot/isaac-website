@@ -7,12 +7,12 @@
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.88);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: url(#glass-displacement) blur(12px);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 99999;
+  z-index: 100050;
   padding: 16px;
 }
 
@@ -62,7 +62,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .cropper-header h3 {
@@ -77,7 +77,7 @@
 .cropper-header .close-btn {
   background: none;
   border: none;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   font-size: 22px;
   cursor: pointer;
   line-height: 1;
@@ -113,7 +113,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
   letter-spacing: 0.5px;
@@ -126,7 +126,7 @@
 .tt-btn:hover {
   color: #fcfeed;
   background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(252, 254, 237, 0.25);
 }
 
 .tt-btn.active {
@@ -170,7 +170,7 @@
 .sidebar-label {
   font-family: 'D-Din', sans-serif;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
   margin-bottom: 6px;
@@ -182,7 +182,7 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.55);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   letter-spacing: 0.5px;
@@ -198,7 +198,7 @@
 
 .aspect-btn.active {
   background: rgba(0, 0, 0, 0.12);
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: rgba(252, 254, 237, 0.50);
   color: #fcfeed;
   font-family: 'D-Din-Bold', sans-serif;
 }
@@ -261,7 +261,7 @@
 .control-label {
   font-family: 'D-Din', sans-serif;
   font-size: 10px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.2px;
   text-transform: uppercase;
   min-width: 36px;
@@ -284,7 +284,7 @@
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
   cursor: pointer;
   transition: all 0.15s ease;
   flex-shrink: 0;
@@ -318,12 +318,6 @@
   background: #818cf8;
   border: 2px solid #0d0d12;
   cursor: pointer;
-  box-shadow: 0 0 6px rgba(129, 140, 248, 0.4);
-  transition: transform 0.1s ease;
-}
-
-.zoom-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
 }
 
 .zoom-slider::-moz-range-thumb {
@@ -338,7 +332,7 @@
 .zoom-pct {
   font-family: 'D-Din-Bold', monospace;
   font-size: 12px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   min-width: 42px;
   text-align: right;
 }
@@ -355,7 +349,7 @@
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
   cursor: pointer;
@@ -404,7 +398,7 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 11px;
   letter-spacing: 0.5px;
@@ -422,7 +416,7 @@
 .grid-toggle-btn.active {
   color: #fcfeed;
   background: rgba(0, 0, 0, 0.1);
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: rgba(252, 254, 237, 0.50);
 }
 
 /* --- Right Preview Panel (desktop only) --- */
@@ -440,7 +434,7 @@
 .panel-label {
   font-family: 'D-Din', sans-serif;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
@@ -493,14 +487,14 @@
 .dim-label {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 10px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 0.5px;
 }
 
 .dim-value {
   font-family: 'D-Din', monospace;
   font-size: 11px;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
 }
 
 /* Output settings */
@@ -519,7 +513,7 @@
 .setting-label {
   font-family: 'D-Din', sans-serif;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -529,7 +523,7 @@
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.8);
+  color: #fcfeed;
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   outline: none;
@@ -556,7 +550,7 @@
 .mobile-aspect-label {
   font-family: 'D-Din', sans-serif;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1.5px;
   text-transform: uppercase;
   flex-shrink: 0;
@@ -581,7 +575,7 @@
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  color: rgba(252, 254, 237, 0.55);
+  color: rgba(252, 254, 237, 0.85);
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   cursor: pointer;
@@ -624,7 +618,7 @@
 .mobile-output-field span {
   font-family: 'D-Din', sans-serif;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.35);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1px;
   text-transform: uppercase;
 }
@@ -634,7 +628,7 @@
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
-  color: rgba(252, 254, 237, 0.8);
+  color: #fcfeed;
   font-family: 'D-Din', sans-serif;
   font-size: 12px;
   outline: none;
@@ -683,7 +677,7 @@
 .keyboard-hints span {
   font-family: 'D-Din', sans-serif;
   font-size: 10px;
-  color: rgba(252, 254, 237, 0.3);
+  color: rgba(252, 254, 237, 0.75);
   display: flex;
   align-items: center;
   gap: 4px;
@@ -697,7 +691,7 @@
   border-radius: 4px;
   font-family: 'D-Din', monospace;
   font-size: 9px;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   line-height: 1.4;
 }
 
@@ -722,11 +716,11 @@
 .footer-actions .cancel-btn {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
 }
 
 .footer-actions .cancel-btn:hover {
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: rgba(252, 254, 237, 0.50);
   color: #fcfeed;
 }
 

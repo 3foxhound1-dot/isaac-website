@@ -82,7 +82,7 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: #fff;
+  color: #fcfeed;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
   pointer-events: none;
   will-change: opacity, transform;
@@ -96,7 +96,7 @@
   text-align: center;
   font-size: 0.8125rem;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(252, 254, 237, 0.75);
   pointer-events: none;
   will-change: opacity, transform;
 }

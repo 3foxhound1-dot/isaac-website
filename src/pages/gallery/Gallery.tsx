@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import DriftWall, { type DriftWallItem } from '../../components/drift-wall/DriftWall'
-import MorphSlider, { type MorphItem } from '../../components/morph-slider/MorphSlider'
+import { useMediaViewer } from '../../components/media-viewer'
 import './Gallery.css'
 
 const ASTRONOMY_GALLERY_ITEMS: DriftWallItem[] = [
@@ -23,15 +23,7 @@ const ASTRONOMY_GALLERY_ITEMS: DriftWallItem[] = [
 
 export default function Gallery() {
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768)
-  const [modalData, setModalData] = useState<{
-    isOpen: boolean
-    items: MorphItem[]
-    startIndex: number
-  }>({
-    isOpen: false,
-    items: [],
-    startIndex: 0
-  })
+  const { openGallery } = useMediaViewer()
 
   useEffect(() => {
     const handleResize = () => {
@@ -41,21 +33,23 @@ export default function Gallery() {
     return () => window.removeEventListener('resize', handleResize)
   }, [])
 
-  const handleTileClick = (clickedItem: DriftWallItem, colIndex: number) => {
-    const numCols = isMobile ? 3 : 5
-    const columnItems = ASTRONOMY_GALLERY_ITEMS.filter((_, i) => i % numCols === colIndex)
-    const morphItems: MorphItem[] = columnItems.map(it => ({
+  const handleTileClick = (clickedItem: DriftWallItem, _colIndex: number, _itemIndex: number, event?: React.MouseEvent) => {
+    let originRect = null
+    if (event?.currentTarget) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+      originRect = {
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+      }
+    }
+    const clickedIndex = ASTRONOMY_GALLERY_ITEMS.findIndex(it => it.image === clickedItem.image)
+    const morphItems = ASTRONOMY_GALLERY_ITEMS.map(it => ({
       image: it.image,
-      caption: it.title
+      caption: it.title,
     }))
-
-    const clickedIndex = Math.max(0, columnItems.findIndex(it => it.image === clickedItem.image))
-
-    setModalData({
-      isOpen: true,
-      items: morphItems,
-      startIndex: clickedIndex
-    })
+    openGallery(morphItems, clickedIndex >= 0 ? clickedIndex : 0, originRect)
   }
 
   return (
@@ -87,42 +81,6 @@ export default function Gallery() {
           onTileClick={handleTileClick}
         />
       </div>
-
-      {/* MorphSlider Modal Overlay */}
-      {modalData.isOpen && (
-        <div className="gallery-modal-overlay" onClick={() => setModalData(prev => ({ ...prev, isOpen: false }))}>
-          <div className="gallery-modal-content" onClick={e => e.stopPropagation()}>
-            <button
-              className="gallery-modal-close"
-              aria-label="Close modal"
-              onClick={() => setModalData(prev => ({ ...prev, isOpen: false }))}
-            >
-              ✕
-            </button>
-            <div className="gallery-modal-slider-wrapper">
-              <MorphSlider
-                items={modalData.items}
-                startIndex={modalData.startIndex}
-                transition="melt"
-                intensity={0.55}
-                aberration={0.35}
-                drift={0.4}
-                autoplay={false}
-                overlayColor="#000000"
-                duration={1.1}
-                ease="power2.inOut"
-                scale={2.4}
-                autoplayDelay={4}
-                loop
-                radius={4}
-                showCaptions={true}
-                showControls={true}
-                showIndicators={true}
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

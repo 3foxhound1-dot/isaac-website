@@ -1,25 +1,16 @@
 import { useState, useEffect } from 'react'
+import { getDeviceTier, subscribeDeviceTier, type PerformanceTier } from '../components/logo-3d/deviceTier'
 
-export type PerformanceTier = 'high' | 'low'
+export type { PerformanceTier }
 
 export function usePerformanceTier(): PerformanceTier {
-  const [tier, setTier] = useState<PerformanceTier>('high')
+  const [tier, setTier] = useState<PerformanceTier>(() => getDeviceTier())
 
   useEffect(() => {
-    // Detect mobile or tablet devices
-    const isMobile = /Mobi|Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
-      navigator.userAgent
-    )
-    
-    // Check hardware specifications (hardwareConcurrency returns CPU cores)
-    const cores = navigator.hardwareConcurrency || 4
-    
-    // Low-end conditions: mobile browser OR <= 4 CPU cores
-    if (isMobile || cores <= 4) {
-      setTier('low')
-    } else {
-      setTier('high')
-    }
+    setTier(getDeviceTier())
+    return subscribeDeviceTier((newTier) => {
+      setTier(newTier)
+    })
   }, [])
 
   return tier

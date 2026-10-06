@@ -1,13 +1,22 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { usePerformanceTier } from '../../hooks/usePerformanceTier'
+import { useScrollReveal } from '../../hooks/useScrollReveal'
 import Constellation from '../../components/constellation/Constellation'
 import EventsCarousel from '../../components/events-carousel/EventsCarousel'
 import Footer from '../../components/footer/footer'
+import Logo3D from '../../components/logo-3d/Logo3D'
 import './Home.css'
+
+gsap.registerPlugin(ScrollTrigger)
 
 export default function Home() {
   const perfTier = usePerformanceTier()
   const [isLoggedIn, setIsLoggedIn] = useState(false)
+  const pageRef = useRef<HTMLDivElement>(null)
+
+  useScrollReveal(pageRef)
 
   useEffect(() => {
     const checkLoginState = () => {
@@ -24,8 +33,26 @@ export default function Home() {
     }
   }, [])
 
+  // Single GSAP scrub — video parallax on hero scroll
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.to('.video-container', {
+        yPercent: 15,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '.home-main-content',
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
+      })
+    }, pageRef)
+
+    return () => ctx.revert()
+  }, [])
+
   return (
-    <div className="home-page-container">
+    <div ref={pageRef} className="home-page-container">
       {/* Main Content Area */}
       <main className="home-main-content">
         <div className="video-container">
@@ -50,14 +77,14 @@ export default function Home() {
           )}
         </div>
 
-        {/* Hero Content Overlay */}
+        {/* Hero Content Overlay — CSS keyframe entrance */}
         <div className="home-hero-overlay">
-          <h1 className="home-hero-heading">Every civilization looks up.</h1>
-          <h2 className="home-hero-subheading">Some search for answers. Others search for meaning.</h2>
-          <p className="home-hero-description">
+          <h1 className="home-hero-heading hero-anim hero-anim-1">Every civilization looks up.</h1>
+          <h2 className="home-hero-subheading hero-anim hero-anim-2">Some search for answers. Others search for meaning.</h2>
+          <p className="home-hero-description hero-anim hero-anim-3">
             ISAAC brings together astronomy clubs across India to explore the universe through collaboration, research, education, and discovery. Because every great journey begins with curiosity.
           </p>
-          <div className="home-hero-actions">
+          <div className="home-hero-actions hero-anim hero-anim-4">
             <a href="/clubs" className="home-action-btn">Explore Clubs</a>
             {isLoggedIn ? (
               <a href="/dashboard" className="home-action-btn primary">Go to Dashboard</a>
@@ -71,13 +98,13 @@ export default function Home() {
       {/* Our Mission Section */}
       <section id="mission" className="mission-section">
         <div className="mission-container">
-          <div className="mission-header">
+          <div className="mission-header reveal">
             <span className="mission-tagline">OUR PURPOSE</span>
             <h2 className="mission-title">Our Mission</h2>
           </div>
 
           <div className="mission-grid">
-            <div className="mission-pillar">
+            <div className="mission-pillar reveal reveal-d1">
               <span className="pillar-num">CONNECT</span>
               <h3 className="pillar-title">✦ Connect</h3>
               <p className="pillar-desc">
@@ -85,7 +112,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="mission-pillar">
+            <div className="mission-pillar reveal reveal-d2">
               <span className="pillar-num">LEARN</span>
               <h3 className="pillar-title">☉ Learn</h3>
               <p className="pillar-desc">
@@ -93,7 +120,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="mission-pillar">
+            <div className="mission-pillar reveal reveal-d3">
               <span className="pillar-num">EXPLORE</span>
               <h3 className="pillar-title">☽ Explore</h3>
               <p className="pillar-desc">
@@ -101,7 +128,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="mission-pillar">
+            <div className="mission-pillar reveal reveal-d4">
               <span className="pillar-num">CONTRIBUTE</span>
               <h3 className="pillar-title">✧ Contribute</h3>
               <p className="pillar-desc">
@@ -112,7 +139,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="stats-section">
+      <section className="stats-section reveal">
         <div className="stats-container">
           <div className="stat-item">
             <h3 className="stat-number">50+</h3>
@@ -134,7 +161,7 @@ export default function Home() {
       </section>
 
       {/* Quote Section */}
-      <section className="quote-section">
+      <section className="quote-section reveal">
         <div className="quote-container">
           <p className="quote-text">“Somewhere, something incredible is waiting to be known”</p>
           <span className="quote-author">— Carl Sagan</span>
@@ -145,9 +172,9 @@ export default function Home() {
         <div className="why-join-container">
           {/* Left Column: Header + Points 3 & 4 */}
           <div className="why-join-col-left">
-            <div className="why-join-left-header">
+            <div className="why-join-left-header reveal">
               <h2 className="why-join-title">
-                Why Join <img src="/logo/ISAAC logo.png" alt="ISAAC Logo" className="why-join-title-logo" />
+                Why Join <Logo3D className="why-join-title-logo" alt="ISAAC Logo" />
               </h2>
               <p className="why-join-tagline">Because curiosity grows stronger together.</p>
               <p className="why-join-subtitle">
@@ -155,7 +182,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="why-join-row row-03">
+            <div className="why-join-row row-03 reveal reveal-d1">
               <span className="why-join-num">03</span>
               <div className="why-join-content">
                 <h3 className="why-join-row-title">Collaborate</h3>
@@ -165,7 +192,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="why-join-row row-04">
+            <div className="why-join-row row-04 reveal reveal-d2">
               <span className="why-join-num">04</span>
               <div className="why-join-content">
                 <h3 className="why-join-row-title">Contribute</h3>
@@ -178,7 +205,7 @@ export default function Home() {
 
           {/* Right Column: Points 1 & 2 */}
           <div className="why-join-col-right">
-            <div className="why-join-row row-01">
+            <div className="why-join-row row-01 reveal">
               <span className="why-join-num">01</span>
               <div className="why-join-content">
                 <h3 className="why-join-row-title">Connect</h3>
@@ -188,7 +215,7 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="why-join-row row-02">
+            <div className="why-join-row row-02 reveal reveal-d1">
               <span className="why-join-num">02</span>
               <div className="why-join-content">
                 <h3 className="why-join-row-title">Learn</h3>
@@ -205,7 +232,7 @@ export default function Home() {
       </section>
 
       {/* Latest Events Section */}
-      <section id="events" className="events-section">
+      <section id="events" className="events-section reveal">
         <div className="events-section-header">
           <h2 className="events-section-title">Latest Events</h2>
           <p className="events-section-subtitle">Stay updated with nationwide events, workshops, and campaigns.</p>

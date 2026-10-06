@@ -1,3 +1,4 @@
+/* ── PAGE CONTAINER ── */
 .home-page-container {
   width: 100%;
   min-height: 100vh;
@@ -58,7 +59,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: clamp(34px, 4.5vw + 16px, 58px);
   font-weight: 700;
-  color: #ffffff;
+  color: #fcfeed;
   letter-spacing: 1px;
   line-height: 1.1;
   margin: 0 0 16px 0;
@@ -69,7 +70,7 @@
   font-family: 'D-Din-Regular', sans-serif;
   font-size: clamp(17px, 1.5vw + 10px, 23px);
   font-weight: 500;
-  color: rgba(252, 254, 237, 0.92);
+  color: #fcfeed;
   letter-spacing: 0.5px;
   line-height: 1.4;
   margin: 0 0 20px 0;
@@ -79,7 +80,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: clamp(13px, 0.9vw + 9px, 15.5px);
   font-weight: 400;
-  color: rgba(252, 254, 237, 0.72);
+  color: rgba(252, 254, 237, 0.95);
   line-height: 1.65;
   margin: 0;
   letter-spacing: 0.5px;
@@ -94,10 +95,13 @@
 .home-action-btn {
   display: inline-block;
   text-decoration: none;
-  background: rgba(0, 0, 0, 0);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(240, 240, 250, 0.4);
+  background: rgba(0, 0, 0, 0.2);
+  backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.42);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6), inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
   color: #fcfeed;
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 13.5px;
@@ -117,13 +121,13 @@
 }
 
 .home-action-btn:active {
-  transform: scale(0.98);
+  opacity: 0.85;
 }
 
 .home-action-btn.primary {
   background: #ffffff;
   color: #000000;
-  border-color: #ffffff;
+  border-color: #fcfeed;
 }
 
 .home-action-btn.primary:hover {
@@ -193,7 +197,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background: rgba(0, 0, 0, 0.4);
+  background: #00000000;
 }
 
 .mission-container {
@@ -211,7 +215,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 3px;
   text-transform: uppercase;
   margin-bottom: 12px;
@@ -235,27 +239,40 @@
 }
 
 .mission-pillar {
-  background: rgba(255, 255, 255, 0);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(240, 240, 250, 0.5);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.02) 40%,
+    rgba(6, 6, 14, 0.65) 100%
+  );
+  backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  -webkit-backdrop-filter: url(#glass-displacement) blur(20px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 1px solid rgba(255, 255, 255, 0.42);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 4px;
   padding: 40px 32px;
   box-sizing: border-box;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .mission-pillar:hover {
-  background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(240, 240, 250, 0.7);
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.03) 40%,
+    rgba(10, 10, 20, 0.75) 100%
+  );
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
+  border-left: 1px solid rgba(255, 255, 255, 0.4);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), inset 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
 .pillar-num {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 14px;
-  color: rgba(252, 254, 237, 0.4);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1px;
   margin-bottom: 24px;
   display: block;
@@ -274,7 +291,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 14px;
   line-height: 1.7;
-  color: rgba(252, 254, 237, 0.7);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0;
 }
 
@@ -285,7 +302,7 @@
   width: 100%;
   padding: 40px 40px;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.6);
+  background: #00000000;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -321,7 +338,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 13px;
   font-weight: 500;
-  color: rgba(252, 254, 237, 0.55);
+  color: rgba(252, 254, 237, 0.85);
   text-transform: uppercase;
   letter-spacing: 2px;
   margin: 0;
@@ -344,7 +361,7 @@
   width: 100%;
   padding: 60px 40px;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.4);
+  background: #00000000;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -372,7 +389,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(252, 254, 237, 0.5);
+  color: rgba(252, 254, 237, 0.85);
   text-transform: uppercase;
   letter-spacing: 2px;
   display: block;
@@ -399,7 +416,7 @@
   width: 100%;
   padding: 80px 40px;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.4);
+  background: #00000000;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -466,7 +483,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 16px;
   line-height: 1.6;
-  color: rgba(252, 254, 237, 0.65);
+  color: rgba(252, 254, 237, 0.95);
   letter-spacing: 0.5px;
   margin: 0;
 }
@@ -511,7 +528,7 @@
 .why-join-row-title {
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 22px;
-  color: rgba(252, 254, 237, 0.9);
+  color: #fcfeed;
   letter-spacing: 1px;
   margin: 0 0 12px 0;
   text-transform: uppercase;
@@ -526,7 +543,7 @@
   font-family: 'D-Din', sans-serif;
   font-size: 14px;
   line-height: 1.65;
-  color: rgba(252, 254, 237, 0.65);
+  color: rgba(252, 254, 237, 0.95);
   margin: 0;
 }
 
@@ -596,7 +613,7 @@
   width: 100%;
   padding: 80px 40px;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.5);
+  background: #00000000;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -620,7 +637,7 @@
 .events-section-subtitle {
   font-family: 'D-Din', sans-serif;
   font-size: 16px;
-  color: rgba(252, 254, 237, 0.6);
+  color: rgba(252, 254, 237, 0.85);
   letter-spacing: 1px;
   margin: 0;
 }

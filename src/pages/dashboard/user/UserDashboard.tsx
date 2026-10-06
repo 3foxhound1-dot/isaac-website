@@ -1,8 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { ref, uploadString, getDownloadURL } from 'firebase/storage'
-import { doc, setDoc, getDoc, onSnapshot, deleteDoc, collection, query, where, getDocs } from 'firebase/firestore'
-import { deleteUser } from 'firebase/auth'
-import { storage, db, auth } from '../../../firebase'
+import { supabase } from '../../../supabase'
 import Toast, { type ToastType } from '../../../components/toast/Toast'
 import BorderGlow from '../../../components/border-glow/BorderGlow'
 import ImageCropper from '../../../components/image-cropper/ImageCropper'
@@ -35,6 +32,29 @@ const COUNTRIES = [
   { name: 'Japan', code: '+81', iso: 'JPN', length: 10, format: 'XX-XXXX-XXXX' },
 ]
 
+const INDIAN_STATES = [
+  'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam',
+  'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir',
+  'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh',
+  'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha',
+  'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana',
+  'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'
+]
+
+const ROLE_OPTIONS = ['Student', 'Amateur Astronomer', 'Academic / Professional']
+
+const DEGREE_OPTIONS = [
+  'B.Tech / B.E (Engineering)',
+  'B.Sc (Sciences / Physics / Math)',
+  'BS-MS Dual Degree',
+  'M.Sc (Physics / Astrophysics)',
+  'M.Tech / M.E',
+  'Ph.D / Research Scholar',
+  'High School / Junior College',
+  'Other'
+]
+
 interface UserDashboardProps {
   onSignOut: () => void
 }
@@ -44,7 +64,7 @@ interface ExtractedTheme {
   brightestX: number
 }
 
-// ---------- Mock Data (will come from Firestore later) ----------
+// ---------- Mock Data (will come from Supabase later) ----------
 
 const ANNOUNCEMENTS = [
   '🔭 National Star Party registrations now open — Hanle, Ladakh — Oct 12-14',
@@ -191,10 +211,10 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   // Collapsible Banner Header Scroll State
   const [isScrolled, setIsScrolled] = useState(false)
 
-  // Read User profile data from session
-  const fullName = localStorage.getItem('isaac_fullname') || 'Shrvan'
-  const rawUsername = localStorage.getItem('isaac_username') || 'shrvan'
-  const displayUsername = rawUsername.startsWith('@') ? rawUsername : `@${rawUsername}`
+  // User profile core reactive state
+  const [fullName, setFullName] = useState(() => localStorage.getItem('isaac_fullname') || '')
+  const [rawUsername, setRawUsername] = useState(() => localStorage.getItem('isaac_username') || '')
+  const displayUsername = rawUsername ? (rawUsername.startsWith('@') ? rawUsername : `@${rawUsername}`) : '@stargazer'
   
   // Banner Crop & Upload States
   const [bannerImgSrc, setBannerImgSrc] = useState(() => {
@@ -316,19 +336,36 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     try {
       const userUid = localStorage.getItem('isaac_uid') || localStorage.getItem('isaac_username') || 'user_demo'
-      const bannerRef = ref(storage, `users/${userUid}/banner.jpg`)
+      let downloadUrl = compressedDataUrl
 
-      const uploadPromise = uploadString(bannerRef, compressedDataUrl, 'data_url')
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Storage Timeout')), 2500))
-
-      await Promise.race([uploadPromise, timeoutPromise])
-      const downloadUrl = await getDownloadURL(bannerRef)
-
-      // Save remote download URL to Firestore user record
       try {
-        await setDoc(doc(db, 'users', userUid), { banner: downloadUrl }, { merge: true })
+        const blob = await (await fetch(compressedDataUrl)).blob()
+        const storagePath = `${userUid}/banner.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from('user-assets')
+          .upload(storagePath, blob, {
+            upsert: true,
+            contentType: 'image/jpeg'
+          })
+
+        if (!uploadError) {
+          const { data: { publicUrl } } = supabase.storage
+            .from('user-assets')
+            .getPublicUrl(storagePath)
+          downloadUrl = `${publicUrl}?t=${Date.now()}`
+        }
+      } catch (storageErr) {
+        console.warn('Storage upload error, using local data URL:', storageErr)
+      }
+
+      // Save remote download URL to Supabase profiles record
+      try {
+        await supabase
+          .from('profiles')
+          .update({ banner: downloadUrl, updated_at: new Date().toISOString() })
+          .eq('id', userUid)
       } catch (e) {
-        console.warn('Firestore document update skipped:', e)
+        console.warn('Profile banner update skipped:', e)
       }
 
       try {
@@ -343,7 +380,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         type: 'success'
       })
     } catch (err: any) {
-      console.warn('Firebase Storage upload fallback triggered:', err)
+      console.warn('Banner upload fallback triggered:', err)
       setToast({
         message: 'Banner saved successfully!',
         type: 'success'
@@ -417,18 +454,35 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     try {
       const userUid = localStorage.getItem('isaac_uid') || localStorage.getItem('isaac_username') || 'user_demo'
-      const avatarRef = ref(storage, `users/${userUid}/avatar.jpg`)
-
-      const uploadPromise = uploadString(avatarRef, compressedDataUrl, 'data_url')
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Storage Timeout')), 2500))
-
-      await Promise.race([uploadPromise, timeoutPromise])
-      const downloadUrl = await getDownloadURL(avatarRef)
+      let downloadUrl = compressedDataUrl
 
       try {
-        await setDoc(doc(db, 'users', userUid), { avatar: downloadUrl, photoURL: downloadUrl }, { merge: true })
+        const blob = await (await fetch(compressedDataUrl)).blob()
+        const storagePath = `${userUid}/avatar.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from('user-assets')
+          .upload(storagePath, blob, {
+            upsert: true,
+            contentType: 'image/jpeg'
+          })
+
+        if (!uploadError) {
+          const { data: { publicUrl } } = supabase.storage
+            .from('user-assets')
+            .getPublicUrl(storagePath)
+          downloadUrl = `${publicUrl}?t=${Date.now()}`
+        }
+      } catch (storageErr) {
+        console.warn('Storage upload error, using local data URL:', storageErr)
+      }
+
+      try {
+        await supabase
+          .from('profiles')
+          .update({ avatar: downloadUrl, updated_at: new Date().toISOString() })
+          .eq('id', userUid)
       } catch (e) {
-        console.warn('Firestore document update skipped:', e)
+        console.warn('Profile avatar update skipped:', e)
       }
 
       try {
@@ -443,7 +497,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         type: 'success'
       })
     } catch (err: any) {
-      console.warn('Firebase Storage upload fallback triggered:', err)
+      console.warn('Avatar upload fallback triggered:', err)
       setToast({
         message: 'Profile picture saved successfully!',
         type: 'success'
@@ -467,9 +521,12 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     try {
       const userUid = localStorage.getItem('isaac_uid') || localStorage.getItem('isaac_username') || 'user_demo'
-      await setDoc(doc(db, 'users', userUid), { avatar: '', photoURL: '' }, { merge: true })
+      await supabase
+        .from('profiles')
+        .update({ avatar: null, updated_at: new Date().toISOString() })
+        .eq('id', userUid)
     } catch (e) {
-      console.warn('Firestore avatar removal failed:', e)
+      console.warn('Profile avatar removal failed:', e)
     }
 
     setToast({
@@ -480,7 +537,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   }
 
   // Edit Profile Form States
-  const [editFirstName, setEditFirstName] = useState(() => localStorage.getItem('isaac_firstname') || localStorage.getItem('isaac_fullname')?.split(' ')[0] || 'Shrvan')
+  const [editFirstName, setEditFirstName] = useState(() => localStorage.getItem('isaac_firstname') || localStorage.getItem('isaac_fullname')?.split(' ')[0] || '')
   const [editMiddleName, setEditMiddleName] = useState(() => localStorage.getItem('isaac_middlename') || '')
   const [editLastName, setEditLastName] = useState(() => localStorage.getItem('isaac_lastname') || localStorage.getItem('isaac_fullname')?.split(' ').slice(1).join(' ') || '')
 
@@ -488,7 +545,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   const hasCustomAvatar = Boolean(avatarImgSrc && avatarImgSrc.trim() !== '' && avatarImgSrc !== 'null' && avatarImgSrc !== 'undefined')
 
   // Editable Username State & Real-Time Validation
-  const initialUsername = (localStorage.getItem('isaac_username') || 'shrvan').toLowerCase().replace(/^@/, '')
+  const initialUsername = (localStorage.getItem('isaac_username') || '').toLowerCase().replace(/^@/, '')
   const [editUsername, setEditUsername] = useState(initialUsername)
   const [usernameError, setUsernameError] = useState('')
   const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([])
@@ -539,24 +596,27 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       try {
         let isTaken = false
 
-        // 1. Check Firestore users collection
-        const usersQ = query(collection(db, 'users'), where('username', '==', clean))
-        const usersSnap = await getDocs(usersQ)
-        usersSnap.forEach((docSnap) => {
-          if (docSnap.id !== userUid) {
+        // 1. Check Supabase profiles table
+        const { data: usersFound } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('username', clean)
+          .neq('id', userUid)
+
+        if (usersFound && usersFound.length > 0) {
+          isTaken = true
+        }
+
+        // 2. Check Supabase clubs table
+        if (!isTaken) {
+          const { data: clubsFound } = await supabase
+            .from('clubs')
+            .select('id')
+            .eq('username', clean)
+
+          if (clubsFound && clubsFound.length > 0) {
             isTaken = true
           }
-        })
-
-        // 2. Check Firestore clubs collection
-        if (!isTaken) {
-          const clubsQ = query(collection(db, 'clubs'), where('username', '==', clean))
-          const clubsSnap = await getDocs(clubsQ)
-          clubsSnap.forEach((docSnap) => {
-            if (docSnap.id !== userUid) {
-              isTaken = true
-            }
-          })
         }
 
         if (isTaken) {
@@ -567,7 +627,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           setUsernameSuggestions([])
         }
       } catch (err) {
-        console.warn('Error checking username uniqueness in Firestore:', err)
+        console.warn('Error checking username uniqueness in Supabase:', err)
         setUsernameError('')
       }
     }, 400)
@@ -602,9 +662,18 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
   // Locked Fields (Read-Only)
   const lockedUsername = initialUsername
-  const lockedEmail = localStorage.getItem('isaac_email') || 'stargazer@isaac.space'
-  const lockedDob = localStorage.getItem('isaac_dob') || '15/08/2004'
-  const lockedSex = localStorage.getItem('isaac_sex') || 'Male'
+  const [lockedEmail, setLockedEmail] = useState(() => localStorage.getItem('isaac_email') || '')
+  const [lockedDob, setLockedDob] = useState(() => localStorage.getItem('isaac_dob') || '')
+  const [lockedSex, setLockedSex] = useState(() => localStorage.getItem('isaac_sex') || '')
+
+  // Additional Profile Fields (Affiliation, Degree, State, Bio)
+  const [userRole, setUserRole] = useState<'Student' | 'Amateur Astronomer' | 'Academic / Professional'>(() => {
+    return (localStorage.getItem('isaac_role') as any) || 'Student'
+  })
+  const [editDegree, setEditDegree] = useState(() => localStorage.getItem('isaac_degree') || DEGREE_OPTIONS[0])
+  const [editCustomDegree, setEditCustomDegree] = useState('')
+  const [editState, setEditState] = useState(() => localStorage.getItem('isaac_state') || 'Maharashtra')
+  const [editBio, setEditBio] = useState(() => localStorage.getItem('isaac_bio') || '')
 
   // Contact & WhatsApp
   const [editCountry, setEditCountry] = useState(COUNTRIES[0])
@@ -656,38 +725,55 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     setIsSavingProfile(true)
     try {
-      const fullNameStr = [editFirstName, editMiddleName, editLastName].filter(Boolean).join(' ')
-      const formattedContact = `${editCountry.code} ${editRawContact}`
-      const formattedWhatsApp = `${editWaCountry.code} ${editRawWhatsApp}`
-      const finalCollege = editCollege === 'Other' ? editCustomCollege : editCollege
-      const finalMajor = editMajor === 'Other' ? editCustomMajor : editMajor
+      const fullNameStr = [editFirstName.trim(), editMiddleName.trim(), editLastName.trim()].filter(Boolean).join(' ')
+      const formattedContact = `${editCountry.code} ${editRawContact.trim()}`
+      const formattedWhatsApp = isWaSame
+        ? formattedContact
+        : `${editWaCountry.code} ${editRawWhatsApp.trim()}`
+      const finalCollege = editCollege === 'Other' ? editCustomCollege.trim() : editCollege.trim()
+      const finalMajor = editMajor === 'Other' ? editCustomMajor.trim() : editMajor.trim()
+      const finalDegree = editDegree === 'Other' ? editCustomDegree.trim() : editDegree.trim()
 
       const updatePayload = {
         username: cleanUsername,
         fullname: fullNameStr,
-        firstName: editFirstName,
-        middleName: editMiddleName,
-        lastName: editLastName,
+        first_name: editFirstName.trim(),
+        middle_name: editMiddleName.trim() || null,
+        last_name: editLastName.trim(),
         contact: formattedContact,
         whatsapp: formattedWhatsApp,
+        is_student: userRole === 'Student',
+        role: userRole,
         institution: finalCollege,
+        degree: userRole === 'Student' ? finalDegree : null,
         major: finalMajor,
-        passingYear: editPassingYear,
-        updatedAt: new Date().toISOString()
+        current_year: userRole === 'Student' ? editCurrentYear : null,
+        passing_year: userRole === 'Student' ? editPassingYear : null,
+        state: editState.trim(),
+        bio: editBio.trim(),
+        updated_at: new Date().toISOString()
       }
 
-      await setDoc(doc(db, 'users', userUid), updatePayload, { merge: true })
+      const { error: updateErr } = await supabase.from('profiles').update(updatePayload).eq('id', userUid)
+      if (updateErr) throw updateErr
 
+      setFullName(fullNameStr)
+      setRawUsername(cleanUsername)
       localStorage.setItem('isaac_username', cleanUsername)
       localStorage.setItem('isaac_fullname', fullNameStr)
-      localStorage.setItem('isaac_firstname', editFirstName)
-      localStorage.setItem('isaac_middlename', editMiddleName)
-      localStorage.setItem('isaac_lastname', editLastName)
+      localStorage.setItem('isaac_firstname', editFirstName.trim())
+      localStorage.setItem('isaac_middlename', editMiddleName.trim())
+      localStorage.setItem('isaac_lastname', editLastName.trim())
       localStorage.setItem('isaac_contact', formattedContact)
       localStorage.setItem('isaac_whatsapp', formattedWhatsApp)
       localStorage.setItem('isaac_college', finalCollege)
       localStorage.setItem('isaac_institution', finalCollege)
       localStorage.setItem('isaac_major', finalMajor)
+      localStorage.setItem('isaac_degree', finalDegree)
+      localStorage.setItem('isaac_role', userRole)
+      localStorage.setItem('isaac_state', editState.trim())
+      localStorage.setItem('isaac_bio', editBio.trim())
+      localStorage.setItem('isaac_current_year', editCurrentYear)
       localStorage.setItem('isaac_passing_year', editPassingYear)
 
       setToast({ message: 'Profile & username updated successfully!', type: 'success' })
@@ -728,43 +814,36 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       return
     }
 
-    const userUid = localStorage.getItem('isaac_uid') || lockedUsername
+    const { data: { session } } = await supabase.auth.getSession()
+    const userUid = session?.user?.id || localStorage.getItem('isaac_uid') || lockedUsername
     if (!userUid) return
 
     setIsDeletingAccount(true)
     try {
-      // 1. Delete Firestore User Document
+      // 1. Delete Supabase Profile
       try {
-        await deleteDoc(doc(db, 'users', userUid))
-      } catch (fsErr) {
-        console.warn('Error deleting Firestore user document:', fsErr)
-      }
-
-      // 2. Delete Firebase Auth User Account if logged in via Auth
-      if (auth.currentUser) {
-        try {
-          await deleteUser(auth.currentUser)
-        } catch (authErr: any) {
-          console.warn('Error deleting Firebase Auth user:', authErr)
-          if (authErr?.code === 'auth/requires-recent-login') {
-            setToast({
-              message: 'Security requirement: Please sign in again and retry deleting your account.',
-              type: 'error'
-            })
-            setIsDeletingAccount(false)
-            return
-          }
+        const { error: delErr } = await supabase.from('profiles').delete().eq('id', userUid)
+        if (delErr) {
+          console.warn('Error deleting user profile from Supabase:', delErr)
         }
+      } catch (profileErr) {
+        console.warn('Error deleting user profile:', profileErr)
       }
 
-      // 3. Clear Local Storage Session
-      localStorage.removeItem('isaac_logged_in')
-      localStorage.removeItem('isaac_uid')
-      localStorage.removeItem('isaac_email')
-      localStorage.removeItem('isaac_fullname')
-      localStorage.removeItem('isaac_avatar')
-      localStorage.removeItem('isaac_role')
-      localStorage.removeItem('isaac_onboarded')
+      // 2. Sign out of Supabase Auth
+      try {
+        await supabase.auth.signOut()
+      } catch (authErr: any) {
+        console.warn('Error signing out Supabase user:', authErr)
+      }
+
+      // 3. Clear Storage Session
+      const cookieConsent = localStorage.getItem('isaac_cookie_consent')
+      localStorage.clear()
+      if (cookieConsent) {
+        localStorage.setItem('isaac_cookie_consent', cookieConsent)
+      }
+      sessionStorage.clear()
 
       sessionStorage.setItem('isaac_toast_notice', 'Your account has been permanently deleted.')
       setShowDeleteConfirmModal(false)
@@ -777,35 +856,74 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     }
   }
 
-  // Real-time Firestore user document listener & instant deletion detection
+  // Real-time Supabase profile listener & instant deletion detection
   useEffect(() => {
-    const userUid = localStorage.getItem('isaac_uid') || lockedUsername
-    if (!userUid) return
+    let channel: any = null
 
-    const userDocRef = doc(db, 'users', userUid)
-    const unsubscribe = onSnapshot(userDocRef, (snapshot) => {
-      if (!snapshot.exists()) {
-        // User document was deleted from Firestore in real-time!
-        sessionStorage.setItem('isaac_toast_notice', 'User account document was removed from database.')
-        onSignOut()
-      } else {
-        const data = snapshot.data()
-        setPasskeys(data.passkeys || [])
-        setTwoFactorEnabled(data.twoFactorEnabled || false)
-        if (data.fullname) localStorage.setItem('isaac_fullname', data.fullname)
-        if (data.institution) localStorage.setItem('isaac_institution', data.institution)
-        if (data.avatar) localStorage.setItem('isaac_avatar', data.avatar)
-        if (data.role) localStorage.setItem('isaac_role', data.role)
-        if (data.banner) {
-          localStorage.setItem('isaac_banner', data.banner)
-          setBannerImgSrc(data.banner)
-        }
-      }
-    }, (err) => {
-      console.warn('Realtime user listener error:', err)
-    })
+    const initSubscription = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      const userUid = session?.user?.id || localStorage.getItem('isaac_uid') || lockedUsername
+      if (!userUid) return
 
-    return () => unsubscribe()
+      channel = supabase
+        .channel(`user_profile_${userUid}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'profiles',
+            filter: `id=eq.${userUid}`
+          },
+          (payload) => {
+            if (payload.eventType === 'DELETE') {
+              sessionStorage.setItem('isaac_toast_notice', 'User account document was removed from database.')
+              onSignOut()
+            } else if (payload.new) {
+              const data = payload.new as any
+              setPasskeys(Array.isArray(data.passkeys) ? data.passkeys : [])
+              setTwoFactorEnabled(Boolean(data.two_factor_enabled))
+              if (data.fullname) {
+                setFullName(data.fullname)
+                localStorage.setItem('isaac_fullname', data.fullname)
+              }
+              if (data.username) {
+                const clean = data.username.toLowerCase().replace(/^@/, '')
+                setRawUsername(clean)
+                setEditUsername(clean)
+                localStorage.setItem('isaac_username', clean)
+              }
+              if (data.first_name) {
+                setEditFirstName(data.first_name)
+                localStorage.setItem('isaac_firstname', data.first_name)
+              }
+              if (data.institution) {
+                setEditCollege(data.institution)
+                localStorage.setItem('isaac_institution', data.institution)
+              }
+              if (data.avatar) {
+                setAvatarImgSrc(data.avatar)
+                localStorage.setItem('isaac_avatar', data.avatar)
+              }
+              if (data.role) {
+                setUserRole(data.role as any)
+                localStorage.setItem('isaac_role', data.role)
+              }
+              if (data.banner) {
+                localStorage.setItem('isaac_banner', data.banner)
+                setBannerImgSrc(data.banner)
+              }
+            }
+          }
+        )
+        .subscribe()
+    }
+
+    initSubscription()
+
+    return () => {
+      if (channel) supabase.removeChannel(channel)
+    }
   }, [lockedUsername, onSignOut])
 
   const updatePreferenceConfig = async (updates: Partial<{ blurFadeStart: number; avatarBlurEnabled: boolean; bannerPreset: string }>) => {
@@ -813,50 +931,159 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     if (!userUid) return
 
     try {
-      const configDocRef = doc(db, 'users', userUid, 'config', 'preferences')
-      await setDoc(configDocRef, {
-        ...updates,
-        updatedAt: new Date().toISOString()
-      }, { merge: true })
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('preferences')
+        .eq('id', userUid)
+        .single()
+
+      const currentPrefs = (profile?.preferences && typeof profile.preferences === 'object') ? profile.preferences : {}
+      await supabase
+        .from('profiles')
+        .update({
+          preferences: { ...currentPrefs, ...updates },
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
     } catch (err) {
-      console.warn('Failed to save config subcollection:', err)
+      console.warn('Failed to save profile preferences:', err)
     }
   }
 
-  // Load User Preferences Subcollection (users/{uid}/config/preferences) from Firestore
+  // Load Full User Profile & Preferences from Supabase
   useEffect(() => {
-    const userUid = localStorage.getItem('isaac_uid') || lockedUsername
-    if (!userUid) return
+    let isMounted = true
 
-    const loadConfigSubcollection = async () => {
+    const loadUserProfile = async () => {
       try {
-        const configDocRef = doc(db, 'users', userUid, 'config', 'preferences')
-        const configSnap = await getDoc(configDocRef)
-        if (configSnap.exists()) {
-          const data = configSnap.data()
-          if (typeof data.blurFadeStart === 'number') {
-            setBlurFadeStart(data.blurFadeStart)
-            localStorage.setItem('isaac_blur_fade_start', String(data.blurFadeStart))
+        const { data: { session } } = await supabase.auth.getSession()
+        const userUid = session?.user?.id || localStorage.getItem('isaac_uid') || lockedUsername
+        if (!userUid) return
+
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userUid)
+          .maybeSingle()
+
+        if (error) {
+          console.warn('Failed to fetch user profile:', error)
+          return
+        }
+
+        if (profile && isMounted) {
+          if (profile.fullname) {
+            setFullName(profile.fullname)
+            localStorage.setItem('isaac_fullname', profile.fullname)
           }
-          if (typeof data.avatarBlurEnabled === 'boolean') {
-            setIsAvatarBlurEnabled(data.avatarBlurEnabled)
-            localStorage.setItem('isaac_avatar_blur_enabled', String(data.avatarBlurEnabled))
+          if (profile.username) {
+            const clean = profile.username.toLowerCase().replace(/^@/, '')
+            setRawUsername(clean)
+            setEditUsername(clean)
+            localStorage.setItem('isaac_username', clean)
           }
-          if (data.bannerPreset) {
-            setSelectedPresetId(data.bannerPreset)
-            localStorage.setItem('isaac_banner_preset', data.bannerPreset)
-            const matched = BANNER_PRESETS.find(p => p.id === data.bannerPreset)
-            if (matched && !localStorage.getItem('isaac_banner')) {
-              setTheme({ colors: matched.colors, brightestX: 2 })
+          if (profile.first_name) {
+            setEditFirstName(profile.first_name)
+            localStorage.setItem('isaac_firstname', profile.first_name)
+          }
+          if (profile.middle_name !== undefined && profile.middle_name !== null) {
+            setEditMiddleName(profile.middle_name)
+            localStorage.setItem('isaac_middlename', profile.middle_name)
+          }
+          if (profile.last_name) {
+            setEditLastName(profile.last_name)
+            localStorage.setItem('isaac_lastname', profile.last_name)
+          }
+          if (profile.email) {
+            setLockedEmail(profile.email)
+            localStorage.setItem('isaac_email', profile.email)
+          }
+          if (profile.dob) {
+            setLockedDob(profile.dob)
+            localStorage.setItem('isaac_dob', profile.dob)
+          }
+          if (profile.gender) {
+            setLockedSex(profile.gender)
+            localStorage.setItem('isaac_sex', profile.gender)
+          }
+          if (profile.contact) {
+            const raw = profile.contact.replace(/^\+\d+\s*/, '')
+            setEditRawContact(raw)
+            localStorage.setItem('isaac_contact', profile.contact)
+          }
+          if (profile.whatsapp) {
+            const raw = profile.whatsapp.replace(/^\+\d+\s*/, '')
+            setEditRawWhatsApp(raw)
+            localStorage.setItem('isaac_whatsapp', profile.whatsapp)
+          }
+          if (profile.role) {
+            setUserRole(profile.role as any)
+            localStorage.setItem('isaac_role', profile.role)
+          }
+          if (profile.institution) {
+            setEditCollege(profile.institution)
+            localStorage.setItem('isaac_college', profile.institution)
+            localStorage.setItem('isaac_institution', profile.institution)
+          }
+          if (profile.degree) {
+            setEditDegree(profile.degree)
+            localStorage.setItem('isaac_degree', profile.degree)
+          }
+          if (profile.major) {
+            setEditMajor(profile.major)
+            localStorage.setItem('isaac_major', profile.major)
+          }
+          if (profile.current_year) {
+            setEditCurrentYear(profile.current_year)
+            localStorage.setItem('isaac_current_year', profile.current_year)
+          }
+          if (profile.passing_year) {
+            setEditPassingYear(profile.passing_year)
+            localStorage.setItem('isaac_passing_year', profile.passing_year)
+          }
+          if (profile.state) {
+            setEditState(profile.state)
+            localStorage.setItem('isaac_state', profile.state)
+          }
+          if (profile.bio) {
+            setEditBio(profile.bio)
+            localStorage.setItem('isaac_bio', profile.bio)
+          }
+          if (profile.avatar) {
+            setAvatarImgSrc(profile.avatar)
+            localStorage.setItem('isaac_avatar', profile.avatar)
+          }
+          if (profile.banner) {
+            setBannerImgSrc(profile.banner)
+            localStorage.setItem('isaac_banner', profile.banner)
+          }
+          if (profile.preferences && typeof profile.preferences === 'object') {
+            const prefs = profile.preferences as any
+            if (typeof prefs.blurFadeStart === 'number') {
+              setBlurFadeStart(prefs.blurFadeStart)
+              localStorage.setItem('isaac_blur_fade_start', String(prefs.blurFadeStart))
+            }
+            if (typeof prefs.avatarBlurEnabled === 'boolean') {
+              setIsAvatarBlurEnabled(prefs.avatarBlurEnabled)
+              localStorage.setItem('isaac_avatar_blur_enabled', String(prefs.avatarBlurEnabled))
+            }
+            if (prefs.bannerPreset) {
+              setSelectedPresetId(prefs.bannerPreset)
+              localStorage.setItem('isaac_banner_preset', prefs.bannerPreset)
+              const matched = BANNER_PRESETS.find(p => p.id === prefs.bannerPreset)
+              if (matched && !profile.banner) {
+                setTheme({ colors: matched.colors, brightestX: 2 })
+              }
             }
           }
         }
       } catch (err) {
-        console.warn('Failed to fetch config subcollection:', err)
+        console.warn('Failed to load user profile from Supabase:', err)
       }
     }
 
-    loadConfigSubcollection()
+    loadUserProfile()
+    return () => { isMounted = false }
   }, [lockedUsername])
 
   const handleSelectBannerPreset = async (preset: BannerPreset) => {
@@ -873,13 +1100,23 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     try {
       const userUid = localStorage.getItem('isaac_uid') || lockedUsername
-      await setDoc(doc(db, 'users', userUid), { banner: '' }, { merge: true })
-      await setDoc(doc(db, 'users', userUid, 'config', 'preferences'), {
-        bannerPreset: preset.id,
-        updatedAt: new Date().toISOString()
-      }, { merge: true })
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('preferences')
+        .eq('id', userUid)
+        .single()
+      const currentPrefs = (profile?.preferences && typeof profile.preferences === 'object') ? profile.preferences : {}
+
+      await supabase
+        .from('profiles')
+        .update({
+          banner: null,
+          preferences: { ...currentPrefs, bannerPreset: preset.id },
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
     } catch (e) {
-      console.warn('Firestore update failed:', e)
+      console.warn('Profile banner preset update failed:', e)
     }
 
     setToast({
@@ -980,11 +1217,13 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     const hasRemaining = updatedPasskeys.length > 0
     try {
-      await setDoc(doc(db, 'users', userUid), {
-        passkeys: updatedPasskeys,
-        passkey: hasRemaining,
-        hasPasskey: hasRemaining
-      }, { merge: true })
+      await supabase
+        .from('profiles')
+        .update({
+          passkeys: updatedPasskeys,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
       setPasskeys(updatedPasskeys)
       if (hasRemaining) {
         localStorage.setItem('isaac_has_passkey', 'true')
@@ -1007,11 +1246,13 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     const hasRemaining = updatedPasskeys.length > 0
 
     try {
-      await setDoc(doc(db, 'users', userUid), {
-        passkeys: updatedPasskeys,
-        passkey: hasRemaining,
-        hasPasskey: hasRemaining
-      }, { merge: true })
+      await supabase
+        .from('profiles')
+        .update({
+          passkeys: updatedPasskeys,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
       setPasskeys(updatedPasskeys)
       if (hasRemaining) {
         localStorage.setItem('isaac_has_passkey', 'true')
@@ -1063,10 +1304,14 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       }
 
       const userUid = localStorage.getItem('isaac_uid') || lockedUsername
-      await setDoc(doc(db, 'users', userUid), {
-        twoFactorEnabled: true,
-        twoFactorSecret: twoFactorSecret
-      }, { merge: true })
+      await supabase
+        .from('profiles')
+        .update({
+          two_factor_enabled: true,
+          two_factor_secret: twoFactorSecret,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
 
       setTwoFactorEnabled(true)
       setTwoFactorSetupStep('idle')
@@ -1088,10 +1333,14 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     setIsDisabling2FA(true)
     try {
       const userUid = localStorage.getItem('isaac_uid') || lockedUsername
-      await setDoc(doc(db, 'users', userUid), {
-        twoFactorEnabled: false,
-        twoFactorSecret: null
-      }, { merge: true })
+      await supabase
+        .from('profiles')
+        .update({
+          two_factor_enabled: false,
+          two_factor_secret: null,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', userUid)
 
       setTwoFactorEnabled(false)
       setToast({ message: 'Two-factor authentication disabled.', type: 'info' })
@@ -1313,8 +1562,23 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   const primaryLeft = `${10 + theme.brightestX * 18}%`
   const secondaryLeft = `${50 - theme.brightestX * 8}%`
 
-  const bypass = () => {
+  const handleUserSignOut = async () => {
+    try {
+      await supabase.auth.signOut()
+    } catch (e) {
+      console.warn('Sign out error:', e)
+    }
+    const cookieConsent = localStorage.getItem('isaac_cookie_consent')
+    localStorage.clear()
+    if (cookieConsent) {
+      localStorage.setItem('isaac_cookie_consent', cookieConsent)
+    }
+    sessionStorage.clear()
     onSignOut()
+  }
+
+  const bypass = () => {
+    handleUserSignOut()
   }
 
   const currentTrivia = TRIVIA_FACTS[triviaIndex]
@@ -1392,7 +1656,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         <div className="sidebar-nav-bottom">
           <button 
             className="sidebar-nav-item logout"
-            onClick={onSignOut}
+            onClick={handleUserSignOut}
             title="Sign Out"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -1514,7 +1778,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           {/* Greeting + Quick Stats Row */}
           <div className="dashboard-greeting-row">
             <div className="greeting-text">
-              <h2 className="greeting-title">{getGreeting()}, Shrvan</h2>
+              <h2 className="greeting-title">{getGreeting()}, {editFirstName || (fullName ? fullName.split(' ')[0] : 'Stargazer')}</h2>
               <p className="greeting-subtitle">Here's what's happening in your ISAAC universe.</p>
             </div>
           </div>
@@ -1675,7 +1939,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                     <span>Publications</span>
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </a>
-                  <a href="/resources" className="quick-link-item">
+                  <a href="/resources?type=all-resources" className="quick-link-item">
                     <span>Learning Resources</span>
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </a>
@@ -1804,7 +2068,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                       {/* Username Suggestion Chips */}
                       {usernameSuggestions.length > 0 && (
                         <div className="suggestions-container" style={{ marginTop: '8px' }}>
-                          <span className="suggestions-label" style={{ fontSize: '11px', color: 'rgba(252, 254, 237, 0.6)', marginRight: '6px' }}>Suggestions:</span>
+                          <span className="suggestions-label" style={{ fontSize: '11px', color: 'rgba(252, 254, 237, 0.85)', marginRight: '6px' }}>Suggestions:</span>
                           <div className="suggestions-chips" style={{ display: 'inline-flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                             {usernameSuggestions.map((sug) => (
                               <button
@@ -1815,7 +2079,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                                   background: 'rgba(255, 255, 255, 0.08)',
                                   border: '1px solid rgba(255, 255, 255, 0.15)',
                                   borderRadius: '12px',
-                                  color: '#ffffff',
+                                  color: '#fcfeed',
                                   padding: '2px 8px',
                                   fontSize: '11px',
                                   cursor: 'pointer'
@@ -1831,7 +2095,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                               style={{
                                 background: 'transparent',
                                 border: 'none',
-                                color: 'rgba(252, 254, 237, 0.6)',
+                                color: 'rgba(252, 254, 237, 0.85)',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center'
@@ -1980,89 +2244,211 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                       </div>
                     </div>
 
-                    {/* 7. College / University */}
+                    {/* 7. Affiliation / Role */}
                     <div className="form-group">
-                      <label className="form-label">COLLEGE / UNIVERSITY *</label>
-                      <Dropdown
-                        options={PRESET_COLLEGES}
-                        value={editCollege === 'Other' ? 'Other' : editCollege}
-                        onChange={(val) => {
-                          setEditCollege(val)
-                          if (val !== 'Other') setEditCustomCollege('')
-                        }}
-                        searchable
-                        searchPlaceholder="Search colleges..."
-                        placeholder="Select College"
-                        hasOtherOption
-                        onOtherSelect={() => setEditCollege('Other')}
-                        getOptionLabel={(val) => val === 'Other' ? `Other (${editCustomCollege || 'Not Specified'})` : val}
-                        getOptionValue={(val) => val}
-                      />
-
-                      {editCollege === 'Other' && (
-                        <input
-                          type="text"
-                          className="form-input custom-spec-field"
-                          placeholder="Type your college name..."
-                          value={editCustomCollege}
-                          onChange={(e) => setEditCustomCollege(e.target.value)}
-                          required
-                        />
-                      )}
+                      <label className="form-label">AFFILIATION / ROLE *</label>
+                      <div className="user-role-selector-row" style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+                        {ROLE_OPTIONS.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            className={`role-select-chip ${userRole === r ? 'active' : ''}`}
+                            style={{
+                              flex: '1 1 auto',
+                              padding: '10px 14px',
+                              background: userRole === r ? 'rgba(255, 255, 255, 0.16)' : 'rgba(255, 255, 255, 0.04)',
+                              border: userRole === r ? '1px solid rgba(255, 255, 255, 0.7)' : '1px solid rgba(255, 255, 255, 0.12)',
+                              borderRadius: '4px',
+                              color: userRole === r ? '#fcfeed' : 'rgba(252, 254, 237, 0.65)',
+                              cursor: 'pointer',
+                              fontSize: '12px',
+                              fontFamily: "'D-Din', sans-serif",
+                              letterSpacing: '0.5px',
+                              transition: 'all 0.2s ease'
+                            }}
+                            onClick={() => setUserRole(r as any)}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
-                    {/* 8. Major / Specialization */}
-                    <div className="form-group">
-                      <label className="form-label">MAJOR / SPECIALIZATION *</label>
-                      <Dropdown
-                        options={[...PRESET_MAJORS]}
-                        value={editMajor === 'Other' ? 'Other' : editMajor}
-                        onChange={(val) => {
-                          setEditMajor(val)
-                          if (val !== 'Other') setEditCustomMajor('')
-                        }}
-                        searchable
-                        searchPlaceholder="Search majors..."
-                        placeholder="Select Major"
-                        hasOtherOption
-                        onOtherSelect={() => setEditMajor('Other')}
-                        getOptionLabel={(val) => val === 'Other' ? `Other (${editCustomMajor || 'Not Specified'})` : val}
-                        getOptionValue={(val) => val}
-                      />
+                    {userRole === 'Student' ? (
+                      <>
+                        {/* Degree Dropdown */}
+                        <div className="form-group">
+                          <label className="form-label">DEGREE PROGRAM *</label>
+                          <Dropdown
+                            options={DEGREE_OPTIONS}
+                            value={editDegree === 'Other' ? 'Other' : editDegree}
+                            onChange={(val) => {
+                              setEditDegree(val)
+                              if (val !== 'Other') setEditCustomDegree('')
+                            }}
+                            searchable
+                            searchPlaceholder="Search degrees..."
+                            placeholder="Select Degree"
+                            hasOtherOption
+                            onOtherSelect={() => setEditDegree('Other')}
+                            getOptionLabel={(val) => val === 'Other' ? `Other (${editCustomDegree || 'Not Specified'})` : val}
+                            getOptionValue={(val) => val}
+                          />
 
-                      {editMajor === 'Other' && (
-                        <input
-                          type="text"
-                          className="form-input custom-spec-field"
-                          placeholder="Type your major..."
-                          value={editCustomMajor}
-                          onChange={(e) => setEditCustomMajor(e.target.value)}
-                          required
-                        />
-                      )}
+                          {editDegree === 'Other' && (
+                            <input
+                              type="text"
+                              className="form-input custom-spec-field"
+                              placeholder="Type your degree program..."
+                              value={editCustomDegree}
+                              onChange={(e) => setEditCustomDegree(e.target.value)}
+                              required
+                            />
+                          )}
+                        </div>
+
+                        {/* College / University */}
+                        <div className="form-group">
+                          <label className="form-label">COLLEGE / UNIVERSITY *</label>
+                          <Dropdown
+                            options={PRESET_COLLEGES}
+                            value={editCollege === 'Other' ? 'Other' : editCollege}
+                            onChange={(val) => {
+                              setEditCollege(val)
+                              if (val !== 'Other') setEditCustomCollege('')
+                            }}
+                            searchable
+                            searchPlaceholder="Search colleges..."
+                            placeholder="Select College"
+                            hasOtherOption
+                            onOtherSelect={() => setEditCollege('Other')}
+                            getOptionLabel={(val) => val === 'Other' ? `Other (${editCustomCollege || 'Not Specified'})` : val}
+                            getOptionValue={(val) => val}
+                          />
+
+                          {editCollege === 'Other' && (
+                            <input
+                              type="text"
+                              className="form-input custom-spec-field"
+                              placeholder="Type your college name..."
+                              value={editCustomCollege}
+                              onChange={(e) => setEditCustomCollege(e.target.value)}
+                              required
+                            />
+                          )}
+                        </div>
+
+                        {/* Major / Specialization */}
+                        <div className="form-group">
+                          <label className="form-label">MAJOR / SPECIALIZATION *</label>
+                          <Dropdown
+                            options={[...PRESET_MAJORS]}
+                            value={editMajor === 'Other' ? 'Other' : editMajor}
+                            onChange={(val) => {
+                              setEditMajor(val)
+                              if (val !== 'Other') setEditCustomMajor('')
+                            }}
+                            searchable
+                            searchPlaceholder="Search majors..."
+                            placeholder="Select Major"
+                            hasOtherOption
+                            onOtherSelect={() => setEditMajor('Other')}
+                            getOptionLabel={(val) => val === 'Other' ? `Other (${editCustomMajor || 'Not Specified'})` : val}
+                            getOptionValue={(val) => val}
+                          />
+
+                          {editMajor === 'Other' && (
+                            <input
+                              type="text"
+                              className="form-input custom-spec-field"
+                              placeholder="Type your major..."
+                              value={editCustomMajor}
+                              onChange={(e) => setEditCustomMajor(e.target.value)}
+                              required
+                            />
+                          )}
+                        </div>
+
+                        {/* Academic Year & Passing Year */}
+                        <div className="form-row">
+                          <div className="form-group flex-1">
+                            <label className="form-label">CURRENT ACADEMIC YEAR *</label>
+                            <Dropdown
+                              options={['1st Year', '2nd Year', '3rd Year', '4th Year', 'Post Graduate', 'PhD', 'Other']}
+                              value={editCurrentYear}
+                              onChange={(val) => setEditCurrentYear(val)}
+                              placeholder="Select Year"
+                            />
+                          </div>
+
+                          <div className="form-group flex-1">
+                            <label className="form-label">PASSING YEAR *</label>
+                            <Dropdown
+                              options={Array.from({ length: 8 }, (_, i) => String(new Date().getFullYear() + i))}
+                              value={editPassingYear}
+                              onChange={(val) => setEditPassingYear(val)}
+                              placeholder="Graduation Year"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        {/* Organization / Workplace */}
+                        <div className="form-group">
+                          <label className="form-label">INSTITUTION / ORGANIZATION *</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. Amateur Astronomy Association / Observatory"
+                            value={editCollege}
+                            onChange={(e) => setEditCollege(e.target.value)}
+                            required
+                          />
+                        </div>
+
+                        {/* Specialization */}
+                        <div className="form-group">
+                          <label className="form-label">FOCUS AREA / SPECIALIZATION *</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="e.g. Astrophotography, Variable Stars, Public Outreach"
+                            value={editMajor}
+                            onChange={(e) => setEditMajor(e.target.value)}
+                            required
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {/* State / Region */}
+                    <div className="form-group">
+                      <label className="form-label">STATE / REGION *</label>
+                      <Dropdown
+                        options={INDIAN_STATES}
+                        value={editState}
+                        onChange={(val) => setEditState(val)}
+                        searchable
+                        searchPlaceholder="Search states..."
+                        placeholder="Select State"
+                      />
                     </div>
 
-                    {/* 9. Academic Year & Passing Year */}
-                    <div className="form-row">
-                      <div className="form-group flex-1">
-                        <label className="form-label">CURRENT ACADEMIC YEAR *</label>
-                        <Dropdown
-                          options={['1st Year', '2nd Year', '3rd Year', '4th Year', 'Post Graduate', 'PhD', 'Other']}
-                          value={editCurrentYear}
-                          onChange={(val) => setEditCurrentYear(val)}
-                          placeholder="Select Year"
-                        />
-                      </div>
-
-                      <div className="form-group flex-1">
-                        <label className="form-label">PASSING YEAR *</label>
-                        <Dropdown
-                          options={Array.from({ length: 8 }, (_, i) => String(new Date().getFullYear() + i))}
-                          value={editPassingYear}
-                          onChange={(val) => setEditPassingYear(val)}
-                          placeholder="Graduation Year"
-                        />
-                      </div>
+                    {/* Astronomy Bio */}
+                    <div className="form-group">
+                      <label className="form-label">ASTRONOMY BIO</label>
+                      <textarea
+                        className="form-input form-textarea"
+                        placeholder="Tell the ISAAC community about your stargazing journey, gear, or astro-passions..."
+                        value={editBio}
+                        onChange={(e) => setEditBio(e.target.value)}
+                        rows={3}
+                        maxLength={300}
+                      />
+                      <span style={{ fontSize: '11px', color: 'rgba(252, 254, 237, 0.45)', marginTop: '2px', display: 'block', textAlign: 'right' }}>
+                        {editBio.length}/300 characters
+                      </span>
                     </div>
 
                     <button type="submit" className="onboarding-submit-btn" disabled={isSavingProfile}>
@@ -2344,7 +2730,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                         <button 
                           type="button" 
                           className="usr-sec-action-btn danger"
-                          style={{ background: '#ff3333', color: '#ffffff', borderColor: '#ff3333' }}
+                          style={{ background: '#ff3333', color: '#fcfeed', borderColor: '#ff3333' }}
                           onClick={() => {
                             setDeleteConfirmText('')
                             setShowDeleteConfirmModal(true)
@@ -2366,7 +2752,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         {/* Passkey Name Prompt Modal */}
         {showPasskeyNameModal && (
           <div className="user-avatar-modal-overlay" onClick={() => setShowPasskeyNameModal(false)}>
-            <div className="user-settings-modal" style={{ maxWidth: '420px', padding: '24px' }} onClick={(e) => e.stopPropagation()}>
+            <div className="user-dialog-modal" onClick={(e) => e.stopPropagation()}>
               <h3 className="usr-sec-card-title">Register Passkey</h3>
               <p className="usr-sec-card-subtitle" style={{ marginBottom: '16px' }}>
                 Provide a friendly device name to identify this biometric key later.
@@ -2397,19 +2783,18 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         {/* Account Deletion Confirmation Modal */}
         {showDeleteConfirmModal && (
           <div className="user-avatar-modal-overlay" onClick={() => setShowDeleteConfirmModal(false)}>
-            <div className="user-settings-modal" style={{ maxWidth: '440px', padding: '28px', border: '1px solid rgba(255, 51, 51, 0.4)' }} onClick={(e) => e.stopPropagation()}>
+            <div className="user-dialog-modal danger-theme" onClick={(e) => e.stopPropagation()}>
               <h3 className="usr-sec-card-title" style={{ color: '#ff4444', fontSize: '18px' }}>⚠️ Confirm Permanent Account Deletion</h3>
-              <p className="usr-sec-card-subtitle" style={{ marginBottom: '18px', color: 'rgba(252, 254, 237, 0.7)', lineHeight: '1.5' }}>
+              <p className="usr-sec-card-subtitle" style={{ marginBottom: '18px', color: 'rgba(252, 254, 237, 0.95)', lineHeight: '1.5' }}>
                 This action will permanently delete your user profile, telemetry records, and passkey credentials from the ISAAC database.
               </p>
               <form onSubmit={handleDeleteAccount} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <label style={{ fontSize: '12px', textTransform: 'uppercase', color: 'rgba(252, 254, 237, 0.6)', letterSpacing: '1px' }}>
-                  Type <strong style={{ color: '#ffffff' }}>DELETE</strong> to confirm:
+                <label style={{ fontSize: '12px', textTransform: 'uppercase', color: 'rgba(252, 254, 237, 0.85)', letterSpacing: '1px' }}>
+                  Type <strong style={{ color: '#fcfeed' }}>DELETE</strong> to confirm:
                 </label>
                 <input 
                   type="text"
                   className="form-input"
-                  style={{ borderColor: 'rgba(255, 51, 51, 0.5)' }}
                   value={deleteConfirmText}
                   onChange={(e) => setDeleteConfirmText(e.target.value)}
                   placeholder="DELETE"
@@ -2427,8 +2812,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                   </button>
                   <button 
                     type="submit" 
-                    className="usr-sec-action-btn danger" 
-                    style={{ background: '#ff3333', color: '#ffffff', borderColor: '#ff3333' }}
+                    className="usr-sec-action-btn danger-solid" 
                     disabled={isDeletingAccount || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
                   >
                     {isDeletingAccount ? 'PERMANENTLY DELETING...' : 'CONFIRM DELETE'}
@@ -2737,7 +3121,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           {
             id: 'delete-account',
             title: 'Delete Account (Danger Zone)',
-            description: 'Permanently purge your ISAAC user profile and Firestore document',
+            description: 'Permanently purge your ISAAC user profile and Supabase record',
             category: 'Account',
             keywords: ['delete account', 'remove account', 'close account', 'terminate', 'destroy account', 'purge data', 'danger zone', 'erase', 'cancel account'],
             icon: (
@@ -2806,7 +3190,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
             ctaText: 'Sign Out',
             onSelect: () => {
               setShowSearchOverlay(false)
-              onSignOut()
+              handleUserSignOut()
             }
           }
         ]
