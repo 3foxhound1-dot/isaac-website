@@ -1,8 +1,21 @@
 @font-face {
+  font-family: 'Zen Dots';
+  src: url('/fonts/ZenDots-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Allura';
+  src: url('/fonts/allura/Allura-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
   font-family: 'D-Din';
   src: url('/fonts/d-din/D-DIN.otf') format('opentype');
   font-weight: 500;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
@@ -10,13 +23,15 @@
   src: url('/fonts/d-din/D-DIN-Bold.otf') format('opentype');
   font-weight: 600;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: 'D-Din-Regular';
-  src: url('/fonts/d-din/D-DIN-Regular.otf') format('opentype');
+  src: url('/fonts/d-din/D-DIN.otf') format('opentype');
   font-weight: 500;
   font-style: normal;
+  font-display: swap;
 }
 
 * {
@@ -24,7 +39,7 @@
 }
 
 :root {
-  font-family: 'Zen Dots', system-ui, -apple-system, sans-serif;
+  font-family: 'D-Din', system-ui, -apple-system, sans-serif;
   color-scheme: light dark;
   background: #000000 !important;
 
@@ -44,7 +59,7 @@
 body {
   margin: 0;
   background: #000000 !important;
-  font-family: 'Zen Dots', system-ui, sans-serif;
+  font-family: 'D-Din', system-ui, sans-serif;
 }
 
 /* Hide scrollbar globally but keep functionality */

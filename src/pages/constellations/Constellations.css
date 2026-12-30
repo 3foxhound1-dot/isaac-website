@@ -86,7 +86,7 @@
   font-family: 'D-Din-Bold', sans-serif;
   font-size: 26px;
   line-height: 1.25;
-  color: #fcfeed;
+  color: var(--page-accent);
   margin: 0;
   text-align: center;
   letter-spacing: 0.5px;

@@ -2,35 +2,56 @@ import { useState, useEffect } from 'react'
 import DriftWall, { type DriftWallItem } from '../../components/drift-wall/DriftWall'
 import { useMediaViewer } from '../../components/media-viewer'
 import './Gallery.css'
+import { photographyForumUrl } from '../../forms'
 
-const ASTRONOMY_GALLERY_ITEMS: DriftWallItem[] = [
-  { image: 'https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?q=80&w=1200&auto=format&fit=crop', title: 'Milky Way Core Over Ladakh' },
-  { image: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?q=80&w=1200&auto=format&fit=crop', title: 'Deep Space Nebula' },
-  { image: 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?q=80&w=1200&auto=format&fit=crop', title: 'Orbital Planet Horizon' },
-  { image: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?q=80&w=1200&auto=format&fit=crop', title: 'Stargazing Night Camp' },
-  { image: 'https://images.unsplash.com/photo-1543722530-d2c3201371e7?q=80&w=1200&auto=format&fit=crop', title: 'Solar Eclipse Atmosphere' },
-  { image: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?q=80&w=1200&auto=format&fit=crop', title: 'Cosmic Stellar Nursery' },
-  { image: 'https://images.unsplash.com/photo-1502134249126-9f3755a50d78?q=80&w=1200&auto=format&fit=crop', title: 'Astrophotography Telescope Rig' },
-  { image: 'https://images.unsplash.com/photo-1447433589675-4aaa569f3e05?q=80&w=1200&auto=format&fit=crop', title: 'Star Trails over Observatory' },
-  { image: 'https://images.unsplash.com/photo-1538370965046-79c0d6907d47?q=80&w=1200&auto=format&fit=crop', title: 'Andromeda Spiral Arms' },
-  { image: 'https://images.unsplash.com/photo-1419242902214-272b3f66ee7a?q=80&w=1200&auto=format&fit=crop', title: 'Hanle High-Altitude Skies' },
-  { image: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?q=80&w=1200&auto=format&fit=crop', title: 'Celestial Aurora Borealis' },
-  { image: 'https://images.unsplash.com/photo-1504333638930-c8787321eee0?q=80&w=1200&auto=format&fit=crop', title: 'Dark Sky Reserve Expedition' },
-  { image: 'https://images.unsplash.com/photo-1446776858070-70c3d5ed6758?q=80&w=1200&auto=format&fit=crop', title: 'Cosmic Dust Pillars' },
-  { image: 'https://images.unsplash.com/photo-1516339901601-2e1b62dc0c45?q=80&w=1200&auto=format&fit=crop', title: 'Spiti Valley Starlight' },
-  { image: 'https://images.unsplash.com/photo-1465101169830-435181776985?q=80&w=1200&auto=format&fit=crop', title: 'Lunar Crater Close-up' }
+const photographs = [
+  { name: 'andromeda', title: 'Andromeda Galaxy' },
+  { name: 'mineral-moon', title: 'The mineral Moon' },
+  { name: 'star-trails', title: 'Star trails over the observatory' },
+  { name: 'orion', title: 'Orion Nebula' },
+  { name: 'lemmon', title: 'Comet Lemmon' },
+  { name: 'skywatch', title: 'Under the Milky Way' },
+  { name: 'eagle', title: 'Pillars of Creation in the Eagle Nebula' },
+  { name: 'jupiter', title: 'Jupiter and its moons' },
+  { name: 'ponmudi', title: 'The Milky Way over Ponmudi' },
+  { name: 'pleiades', title: 'The Pleiades' },
+  { name: 'carina', title: 'Carina Nebula' },
+  { name: 'dome', title: 'The Milky Way above the observatory dome' },
+  { name: 'orion-belt', title: 'Orion’s Belt and Sword' },
+  { name: 'eclipse', title: 'Lunar eclipse sequence, 2025' },
+  { name: 'milky-way', title: 'The Milky Way above the trees' },
 ]
 
+const tiles: DriftWallItem[] = photographs.map(({ name, title }) => ({
+  image: '/images/gallery/' + name + '-thumb.jpg',
+  title,
+}))
+const slides = photographs.map(({ name, title }) => ({
+  image: '/images/gallery/' + name + '.jpg',
+  caption: title,
+  alt: title,
+}))
+
 export default function Gallery() {
-  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768)
+  const [width, setWidth] = useState(() => window.innerWidth)
+  const isMobile = width <= 768
   const { openGallery } = useMediaViewer()
+  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [paused, setPaused] = useState(false)
+  const grid = reduced || paused
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768)
+      setWidth(window.innerWidth)
     }
     window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onPreference = () => setReduced(preference.matches)
+    preference.addEventListener('change', onPreference)
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      preference.removeEventListener('change', onPreference)
+    }
   }, [])
 
   const handleTileClick = (clickedItem: DriftWallItem, _colIndex: number, _itemIndex: number, event?: React.MouseEvent) => {
@@ -44,21 +65,37 @@ export default function Gallery() {
         height: rect.height,
       }
     }
-    const clickedIndex = ASTRONOMY_GALLERY_ITEMS.findIndex(it => it.image === clickedItem.image)
-    const morphItems = ASTRONOMY_GALLERY_ITEMS.map(it => ({
-      image: it.image,
-      caption: it.title,
-    }))
-    openGallery(morphItems, clickedIndex >= 0 ? clickedIndex : 0, originRect)
+    openGallery(slides, tiles.indexOf(clickedItem), originRect)
   }
 
   return (
-    <div className="gallery-page-container">
-      {/* Full-Screen Drift Wall */}
-      <div className="gallery-fullscreen-wall">
+    <main aria-label="Astrophotography gallery">
+      <a className="gallery-skip" href="#forum" target="_self">Skip to the astrophotography forum</a>
+      <header className="gallery-heading">
+        <h1>Gallery</h1>
+        <div>
+          {!reduced && <button type="button" onClick={() => setPaused(!paused)}>
+            {grid ? 'Show moving wall' : 'Pause and show grid'}
+          </button>}
+          <button type="button" onClick={() => openGallery(slides)}>Open viewer</button>
+        </div>
+      </header>
+      {grid ? (
+        <ul className="gallery-grid">
+          {tiles.map((tile, index) => (
+            <li key={tile.image}>
+              <button type="button" onClick={event => handleTileClick(tile, 0, index, event)}>
+                <img src={tile.image} alt="" loading="lazy" />
+                {tile.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+      <div className="gallery-page-container" aria-hidden="true">
         <DriftWall
-          items={ASTRONOMY_GALLERY_ITEMS}
-          columns={isMobile ? 3 : 5}
+          items={tiles}
+          columns={width < 1100 ? 3 : 5}
           tileWidth={isMobile ? 160 : 230}
           tileHeight={isMobile ? 110 : 150}
           gap={isMobile ? 14 : 20}
@@ -70,17 +107,24 @@ export default function Gallery() {
           direction={isMobile ? 'left' : 'up'}
           variance={0.45}
           parallax={0}
-          lift={isMobile ? 72 : 72}
+          lift={72}
           fade={0}
           dim={1}
           overlayColor="#02020500"
-          radius={isMobile ? 4 : 4}
+          radius={4}
           roll={0}
           pauseOnHover={false}
           grayscale={false}
           onTileClick={handleTileClick}
         />
       </div>
-    </div>
+      )}
+      <section className="gallery-forum" id="forum" tabIndex={-1} aria-labelledby="forum-heading">
+        <h2 id="forum-heading">Do you photograph the night sky?</h2>
+        <a href={photographyForumUrl} target="_blank" rel="noopener noreferrer">
+          Join the ISAAC Astrophotography Forum <span aria-hidden="true">↗</span>
+        </a>
+      </section>
+    </main>
   )
 }

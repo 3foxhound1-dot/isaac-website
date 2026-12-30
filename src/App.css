@@ -68,11 +68,19 @@
 /* ══════════════════════════════════════════════════════════════════════════ */
 
 .app-container {
+  --page-accent: #f6d7a2;
   position: relative;
   z-index: 1;
   width: 100%;
   height: 100vh;
   overflow: hidden;
+}
+
+.app-container:is([data-page="/login"], [data-page="/events"], [data-page="/gallery"]) {
+  --page-accent: #abc9ec;
+}
+.app-container:is([data-page="/clubs"], [data-page="/resources"], [data-page="/constellations"], [data-page="/faq"], [data-page="/publications"]) {
+  --page-accent: #a5d1ca;
 }
 
 .app-container.home-active {
@@ -85,156 +93,6 @@
   height: auto;
   min-height: 100vh;
   overflow-y: auto;
-}
-
-.hero-section {
-  position: relative;
-  width: 100%;
-  height: 100vh;
-}
-
-.hero-logo-container {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.welcome-section-container {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100vh;
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  pointer-events: none;
-}
-
-.welcome-section-flow {
-  position: relative;
-  width: 100%;
-  height: 100vh;
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.future-section {
-  width: 100%;
-  height: 100vh;
-  position: relative;
-  z-index: 3;
-}
-
-.welcome-container {
-  max-width: 680px;
-  padding: 40px;
-  text-align: center;
-  background: rgba(0, 0, 0, 0);
-  border: 1px solid rgba(240, 240, 250, 0);
-  margin: 0 24px;
-}
-
-.welcome-title {
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: clamp(28px, 4vw + 16px, 60px);
-  font-weight: 500;
-  color: #fcfeed;
-  letter-spacing: 2px;
-  margin: 0 0 15px 0;
-  text-transform: uppercase;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-}
-
-.welcome-title-logo {
-  height: 1.5em;
-  width: auto;
-  object-fit: contain;
-  display: inline-block;
-}
-
-.welcome-subtitle {
-  font-family: 'D-Din', sans-serif;
-  font-size: clamp(0.85rem, 0.8vw + 0.6rem, 1rem);
-  font-weight: 500;
-  color: #fcfeed;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  margin: 0 0 20px 0;
-}
-
-.welcome-text {
-  font-family: 'D-Din', sans-serif;
-  font-size: clamp(0.875rem, 0.8vw + 0.65rem, 1rem);
-  line-height: 1.75;
-  color: #fcfeed;
-  margin: 0;
-  letter-spacing: 0.5px;
-}
-
-.logo-wrapper {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 90%;
-  max-width: 580px;
-  pointer-events: auto;
-  transform-origin: 5.75% 22%;
-}
-
-.hero-logo {
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 0 30px rgba(0, 0, 0, 0.8));
-}
-
-.dive-in-btn {
-  position: absolute;
-  bottom: -35px;
-  right: 4%;
-  background: rgba(0, 0, 0, 0.2);
-  backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  -webkit-backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-top: 1px solid rgba(255, 255, 255, 0.45);
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
-  color: #fcfeed;
-  font-family: 'D-Din', sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  padding: 8px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  text-transform: uppercase;
-}
-
-.dive-in-btn:hover {
-  background: rgba(255, 255, 255, 1);
-  border-color: rgba(240, 240, 250, 0.35);
-  color: #000000;
-}
-
-.dive-in-btn:active {
-  transform: scale(0.98);
 }
 
 .background-wrapper {
@@ -265,54 +123,6 @@
   }
 }
 
-@media (max-width: 680px) {
-  .welcome-title {
-    font-size: 36px;
-    gap: 8px 10px;
-  }
-}
-
-.kickoff-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(0, 0, 0, 0.2);
-  backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  -webkit-backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-top: 1px solid rgba(255, 255, 255, 0.45);
-  border-left: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 1.5px rgba(255, 255, 255, 0.35);
-  color: #fcfeed;
-  font-family: 'D-Din', sans-serif;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  padding: 8px 20px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  text-transform: uppercase;
-  margin-top: 40px;
-}
-
-.kickoff-btn:hover {
-  background: rgba(255, 255, 255, 1);
-  border-color: rgba(240, 240, 250, 0.35);
-  color: #000000;
-}
-
-.kickoff-btn:active {
-  transform: scale(0.98);
-}
-
-.kickoff-arrow {
-  display: inline-block;
-}
-
-/* ──────────────────────────────────────────────────────────────────────────
-   PAGE ROUTE TRANSITIONS (SMOOTH FADE & LIFT)
-   ────────────────────────────────────────────────────────────────────────── */
 @keyframes pageSmoothFadeIn {
   0% {
     opacity: 0;

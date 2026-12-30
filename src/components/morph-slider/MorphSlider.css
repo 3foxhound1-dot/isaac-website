@@ -23,10 +23,34 @@
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
 }
 
+.morph-slider-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.morph-slider--contain .morph-slider-fallback {
+  object-fit: contain;
+}
+
 .morph-slider-canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.morph-slider-stage:has(.morph-slider-fallback) .morph-slider-canvas {
+  transition: opacity 180ms ease;
+}
+
+.morph-slider-stage:has(.morph-slider-fallback) .morph-slider-canvas:not(.is-ready) {
+  opacity: 0;
 }
 
 .morph-slider-caption {

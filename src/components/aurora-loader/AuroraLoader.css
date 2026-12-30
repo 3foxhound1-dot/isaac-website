@@ -1,0 +1,227 @@
+.aurora-loader {
+  --aurora-paper: #fff8e9;
+  --aurora-gold: #f6d7a2;
+  --aurora-credit: #fff3da;
+
+  position: fixed;
+  inset: 0;
+  z-index: 2000000;
+  isolation: isolate;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(28px, 6svh, 50px) 16px clamp(56px, 10svh, 80px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: #0c0d11;
+  color: var(--aurora-paper);
+  font: 400 clamp(1.06rem, 1rem + 0.2vw, 1.25rem) / 1.58 'D-Din', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  opacity: 1;
+  transition: opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aurora-loader *,
+.aurora-loader *::before,
+.aurora-loader *::after {
+  box-sizing: border-box;
+}
+
+.aurora-loader--exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.aurora-loader::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 68% 58% at 50% 48%,
+      rgba(8, 9, 18, 0.56) 0%,
+      rgba(8, 9, 18, 0.28) 52%,
+      transparent 82%
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(7, 7, 17, 0.16) 0%,
+      rgba(8, 7, 16, 0.16) 46%,
+      rgba(8, 9, 18, 0.72) 100%
+    );
+}
+
+.aurora-loader-picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
+}
+
+.aurora-loader-sky {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.aurora-loader-lockup {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  text-shadow: 0 2px 16px #100c0a;
+}
+
+.aurora-loader-logo {
+  display: block;
+  width: min(64vw, 43svh, 445px);
+  height: auto;
+  aspect-ratio: 1.42;
+  object-fit: cover;
+  margin-bottom: 20px;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.aurora-loader-heading {
+  margin: 0;
+  font: 400 clamp(0.9rem, 1.55vw, 1.65rem) / 1.44 'Zen Dots', sans-serif;
+  letter-spacing: 0;
+  color: var(--aurora-paper);
+  text-wrap: balance;
+}
+
+.aurora-loader-status {
+  margin-top: clamp(26px, 6svh, 60px);
+  min-height: 48px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+}
+
+.aurora-loader-track {
+  position: relative;
+  display: block;
+  width: min(220px, 56vw);
+  height: 1px;
+  background: rgba(255, 248, 233, 0.24);
+  overflow: hidden;
+}
+
+.aurora-loader-sweep {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 248, 233, 0.35) 20%,
+    #fff8e9 46%,
+    #f6d7a2 62%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  will-change: transform, opacity;
+  animation: aurora-meridian-sweep 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.aurora-loader-label {
+  font: 400 0.85rem / 1.3 'D-Din', sans-serif;
+  letter-spacing: 0.08em;
+  color: rgba(255, 248, 233, 0.86);
+  text-shadow: 0 2px 16px #100c0a;
+}
+
+.aurora-loader-credit {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  right: 4%;
+  left: 4%;
+  margin: 0;
+  text-align: right;
+  font: 400 0.92rem / 1.35 'D-Din', sans-serif;
+  color: var(--aurora-credit);
+  text-shadow: 0 2px 14px rgba(12, 10, 10, 0.9);
+}
+
+@media (max-width: 800px) {
+  .aurora-loader-credit {
+    text-align: center;
+    font-size: 0.8rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aurora-loader-sky {
+    will-change: transform;
+    animation: aurora-loader-drift 12s ease-out both;
+  }
+}
+
+@keyframes aurora-loader-drift {
+  from {
+    transform: scale(1.075);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@keyframes aurora-meridian-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-loader {
+    transition-duration: 0.12s;
+  }
+
+  .aurora-loader-sky {
+    animation: none;
+    transform: none;
+    will-change: auto;
+  }
+
+  .aurora-loader-sweep {
+    animation: none;
+    transform: none;
+    opacity: 1;
+    will-change: auto;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 248, 233, 0.25),
+      #f6d7a2 50%,
+      rgba(255, 248, 233, 0.25)
+    );
+  }
+}

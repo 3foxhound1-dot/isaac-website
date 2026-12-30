@@ -1,326 +1,135 @@
-import React, { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useMediaViewer } from '../../components/media-viewer'
 import { useScrollReveal } from '../../hooks/useScrollReveal'
 import './About.css'
 
-export default function About() {
+const images = '/images/about/'
+
+const observations = [
+  {
+    club: 'AstroNITR',
+    campus: 'NIT Rourkela',
+    photo: 'rourkela.webp',
+    alt: 'Bright Venus beside a slender amber crescent Moon.',
+    note: 'Look just beyond the bright edge of the Moon. The small point of light is Venus.',
+  },
+  {
+    club: 'NISER Astronomy Club',
+    campus: 'NISER Bhubaneswar',
+    photo: 'bhubaneswar.webp',
+    alt: 'A sliver of Venus seen just above the Moon’s rugged surface.',
+    note: 'A close view through the club’s eight-inch Bhaskara telescope. Clouds moved in before the team could capture Venus disappearing.',
+  },
+  {
+    club: 'Singularity',
+    campus: 'IISER Kolkata',
+    photo: 'kolkata.webp',
+    alt: 'Venus above a faint crescent in a wide field of dark blue sky.',
+    note: 'A wider frame takes in the evening sky. Follow the Moon’s upper tip to find Venus.',
+  },
+]
+
+function MissionIntro() {
+  return (
+    <header className="mission-intro">
+      <img className="mission-disc" src={images + 'voyager-cover.jpg'} alt="The engraved cover of Voyager’s Golden Record"
+        width="2389" height="2389" fetchPriority="high" />
+      <h1><span>ISAAC</span> Mission Log</h1>
+      <div className="mission-prose">
+        <p>ISAAC began with a simple observation. Astronomy clubs across India often work in isolation. A club might organise a talk, run a workshop or spend a night at the telescope without anyone at the next campus hearing about it.</p>
+        <p>Access to resources varies just as much. Some clubs have telescopes, faculty guidance and years of experience to draw on. Others are still figuring out how to hold their first observing night.</p>
+        <p className="mission-answer">ISAAC was formed in response to this gap.</p>
+      </div>
+      <a className="mission-voyager" href="https://science.nasa.gov/mission/voyager/golden-record-cover/" target="_blank" rel="noopener noreferrer">
+        <img src={images + 'voyager.webp'} width="840" height="610" alt="" />
+        <span>Voyager and the Golden Record</span>
+        <small>NASA/JPL-Caltech</small>
+      </a>
+    </header>
+  )
+}
+
+function MissionHistory() {
   const { openImage } = useMediaViewer()
-  const pageRef = useRef<HTMLDivElement>(null)
-  useScrollReveal(pageRef)
+  const painting = images + 'orrery.webp'
+  const title = 'A Philosopher Lecturing on the Orrery'
+  return (
+    <section className="mission-history reveal" aria-labelledby="history-title">
+      <div className="mission-journal">
+        <h2 id="history-title">First entries</h2>
+        <p>Students run the Indian Synergy of Astronomy and Astrophysics Clubs. Here’s how the first clubs found each other and what they did together.</p>
+        <dl>
+          <dt><time dateTime="2025-06-25">25 June 2025</time></dt>
+          <dd>Singularity, the astronomy club at IISER Kolkata, invited clubs across India to join the network.</dd>
+          <dt><time dateTime="2025-11-16">16 November 2025</time></dt>
+          <dd>Students joined Prof. Dhruba Saikia online for <cite>Black Holes in Our Universe</cite>.</dd>
+          <dt><time dateTime="2026-04">April 2026</time></dt>
+          <dd>Our first newsletter, <cite>Echoes in the Void</cite>, brought writing from different campuses into one issue. That month we also joined Antariksh for a Messier Marathon livestream.</dd>
+        </dl>
+        <a className="mission-link" href="/home#events">Explore past events</a>
+      </div>
+      <figure>
+        <button type="button" className="mission-art" onClick={() => openImage(painting, title)} aria-label="Enlarge the orrery painting">
+          <img src={painting} width="1480" height="1038" alt="A group gathered in the light of a model solar system" loading="lazy" />
+        </button>
+        <figcaption><cite>{title}</cite><br />Joseph Wright of Derby, c. 1766</figcaption>
+      </figure>
+    </section>
+  )
+}
 
-  const handleImageClick = (e: React.MouseEvent, src: string, alt?: string) => {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    openImage(src, alt, {
-      top: rect.top,
-      left: rect.left,
-      width: rect.width,
-      height: rect.height,
-    })
-  }
+function ObservationLog() {
+  const [index, setIndex] = useState(0)
+  const { openImage } = useMediaViewer()
+  const observation = observations[index]
+  return (
+    <section className="mission-observation reveal" aria-labelledby="venus-title">
+      <div className="mission-observation-copy">
+        <time dateTime="2026-09-14">14 September 2026</time>
+        <h2 id="venus-title">When the Moon<br />hid Venus</h2>
+        <p>Nine clubs photographed the Moon passing in front of Venus. Compare the view from three campuses as the planet approached the lunar edge.</p>
+        <div className="mission-choices" role="group" aria-label="Choose an observing site">
+          {observations.map((site, i) => (
+            <button key={site.photo} type="button" aria-pressed={index === i}
+              onClick={() => setIndex(i)}>{site.campus}</button>
+          ))}
+        </div>
+      </div>
+      <figure aria-live="polite" aria-atomic="true">
+        <button className="mission-art" type="button" aria-label={'Enlarge photograph from ' + observation.campus}
+          onClick={() => openImage(images + observation.photo, observation.alt + ' ' + observation.club)}>
+          <img key={observation.photo} src={images + observation.photo} alt={observation.alt} loading="lazy" />
+        </button>
+        <figcaption><strong>{observation.club}, {observation.campus}</strong>{observation.note}</figcaption>
+      </figure>
+    </section>
+  )
+}
 
-  const handleClubPortalClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    window.history.pushState(null, '', '/login?role=club')
-    window.dispatchEvent(new Event('popstate'))
-  }
+export default function About() {
+  const page = useRef<HTMLElement>(null)
+  useScrollReveal(page)
 
   return (
-    <div ref={pageRef} className="about-page-container">
-      {/* ── 1. EDITORIAL HERO: ABOUT / ISAAC & TALL APERTURES ── */}
-      <section className="about-arch-hero">
-        <div className="about-hero-stage">
-          {/* Top Row: Left Eyebrow Description */}
-          <div className="about-hero-left-col">
-            <p className="about-eyebrow-caption hero-anim hero-anim-1">
-              Our synergy's dedication to the cosmic expanse reflects a deep reverence for observational science, uniting student observatories and astrophysicists across India.
-            </p>
-
-            {/* Giant Overlapping Title: ABOUT / — ISAAC */}
-            <h1 className="about-massive-title hero-anim hero-anim-2">
-              <span className="about-title-row">
-                <span className="about-word-main">ABOUT</span>
-              </span>
-              <span className="about-title-row about-title-row-indented">
-                <span className="about-title-dash" />
-                <span className="about-word-main">ISAAC</span>
-              </span>
-            </h1>
-          </div>
-
-          {/* Right Column: Architectural 3-Window Continuous Sliced Image Aperture */}
-          <div className="about-triptych-stage hero-anim hero-anim-3">
-            <div className="about-triptych-panoramic-container">
-              {/* Window 1: Left Slice (offset start) */}
-              <div
-                className="about-pano-window about-window-1"
-                onClick={(e) => handleImageClick(e, '/images/about/about-hero-triptych-source.webp', 'Observatory Arch Aperture')}
-                title="Click to view full image"
-              >
-                <div className="about-pano-slice-track about-track-1">
-                  <img
-                    src="/images/about/about-hero-triptych-source.webp"
-                    alt="Observatory Arch Aperture - Left Window"
-                    className="about-pano-img"
-                  />
-                </div>
-              </div>
-
-              {/* Window 2: Middle Slice (tallest, center) */}
-              <div
-                className="about-pano-window about-window-2"
-                onClick={(e) => handleImageClick(e, '/images/about/about-hero-triptych-source.webp', 'Observatory Arch Aperture')}
-                title="Click to view full image"
-              >
-                <div className="about-pano-slice-track about-track-2">
-                  <img
-                    src="/images/about/about-hero-triptych-source.webp"
-                    alt="Observatory Arch Aperture - Middle Window"
-                    className="about-pano-img"
-                  />
-                </div>
-              </div>
-
-              {/* Window 3: Right Slice */}
-              <div
-                className="about-pano-window about-window-3"
-                onClick={(e) => handleImageClick(e, '/images/about/about-hero-triptych-source.webp', 'Observatory Arch Aperture')}
-                title="Click to view full image"
-              >
-                <div className="about-pano-slice-track about-track-3">
-                  <img
-                    src="/images/about/about-hero-triptych-source.webp"
-                    alt="Observatory Arch Aperture - Right Window"
-                    className="about-pano-img"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Sub-caption below right edge of the windows */}
-            <div className="about-hero-subcaption">
-              <p>
-                From college terraces to dark sky sanctuaries, ISAAC has been constructing the infrastructure of Indian student astronomy, connecting chapters into a unified national constellation.
-              </p>
-            </div>
-          </div>
+    <main ref={page} className="mission-log">
+      <MissionIntro />
+      <MissionHistory />
+      <ObservationLog />
+      <section className="mission-invite reveal" aria-labelledby="join-title">
+        <div>
+          <h2 id="join-title">Join ISAAC</h2>
+          <p>Planning a public talk or looking for another campus to observe with? Find a club in the network or bring your own club to ISAAC.</p>
+          <nav aria-label="Club participation">
+            <a className="mission-link" href="/clubs">Find a club</a>
+            <a className="mission-link" href="/login?role=club">Club portal</a>
+            <a className="mission-link mission-link--cta" href="/team">Meet the team</a>
+          </nav>
         </div>
+        <figure>
+          <img src={images + 'delhi-observatory.webp'} width="1650" height="1028" alt="A view of the instruments at Jantar Mantar, Delhi" loading="lazy" />
+          <figcaption><cite>The Observatory at Delhi</cite> by Thomas and William Daniell, 1808</figcaption>
+        </figure>
       </section>
-
-      {/* ── 2. MONOLITHIC STATEMENT SECTION ── */}
-      <section className="about-statement-section">
-        <div className="about-statement-header reveal">
-          <span className="about-since-tag">ESTABLISHED FOR THE STARS</span>
-          <h2 className="about-statement-text">
-            WE HAVE BEEN BUILDING THE HORIZONS OF INDIAN ASTRONOMY FOR <span className="about-highlight-word">EVERY GENERATION</span>
-          </h2>
-        </div>
-
-        {/* Monolith Pedestal Showcase Frame */}
-        <div className="about-pedestal-display reveal reveal-d1">
-          <div
-            className="about-media-box about-pedestal-box"
-            onClick={(e) => handleImageClick(e, '/images/about/about-saturn-pedestal.webp', 'Floating Plinth Pedestal with Saturn in Deep Space')}
-            title="Click to view full image"
-          >
-            <img
-              src="/images/about/about-saturn-pedestal.webp"
-              alt="Floating Plinth Pedestal with Saturn in Deep Space"
-              className="about-pedestal-img"
-              loading="lazy"
-            />
-            <div className="about-pedestal-content">
-              <p className="about-pedestal-quote">
-                Observational endurance ensures that our network withstands the test of time, while collegiate synergy allows us to explore deeper cosmic frontiers and dark-sky frontiers.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 3. ASYMMETRICAL EDITORIAL SPREAD: SYNERGY & STELLAR ── */}
-      <section className="about-asym-spread-section">
-        {/* Section Title Banner with Connecting Line */}
-        <div className="about-spread-banner reveal">
-          <span className="about-banner-left">SYNERGY</span>
-          <span className="about-banner-line" />
-          <span className="about-banner-right">STELLAR</span>
-        </div>
-
-        {/* Asymmetrical Grid Row 1 */}
-        <div className="about-asym-row about-asym-row-1 reveal reveal-d1">
-          <div className="about-asym-text-block">
-            <h3 className="about-asym-block-title">COMMITTED TO RESEARCH &amp; OUTREACH</h3>
-            <p className="about-asym-block-desc">
-              At ISAAC, research excellence is woven into every chapter of our collective network. We recognize the intrinsic value of student-led discovery and foster it with state-of-the-art telemetry, telescope collimation workshops, and shared dark-sky excursions.
-            </p>
-            <div className="about-asym-link-wrap">
-              <a href="/clubs" className="about-editorial-link">
-                View Network Clubs <span className="about-arrow-glyph">→</span>
-              </a>
-            </div>
-          </div>
-
-          <div className="about-asym-media-block about-media-large">
-            <div
-              className="about-media-box"
-              onClick={(e) => handleImageClick(e, '/images/about/about-ladakh-station.webp', 'High Altitude Dark Sky Observatory Station in Ladakh')}
-              title="Click to view full image"
-            >
-              <img
-                src="/images/about/about-ladakh-station.webp"
-                alt="High Altitude Dark Sky Observatory Station in Ladakh"
-                className="about-plate-img"
-                loading="lazy"
-              />
-              <div className="about-placeholder-overlay">
-                <span className="about-ph-badge">PLATE 01</span>
-                <span className="about-ph-title">High Altitude Dark Sky Station</span>
-                <span className="about-ph-meta">Hanle Reserve, Ladakh</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Asymmetrical Grid Row 2 */}
-        <div className="about-asym-row about-asym-row-2 reveal">
-          <div className="about-asym-media-block about-media-tall">
-            <div
-              className="about-media-box"
-              onClick={(e) => handleImageClick(e, '/images/about/about-optics-gears.webp', 'Precision Optics Mirror Grinding and Telescope Gears Technical Sketch')}
-              title="Click to view full image"
-            >
-              <img
-                src="/images/about/about-optics-gears.webp"
-                alt="Precision Optics Mirror Grinding and Telescope Gears Technical Sketch"
-                className="about-plate-img"
-                loading="lazy"
-              />
-              <div className="about-placeholder-overlay">
-                <span className="about-ph-badge">PLATE 02</span>
-                <span className="about-ph-title">Precision Optics &amp; Mount Assembly</span>
-                <span className="about-ph-meta">Engineering Workshop Series</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="about-asym-subcol">
-            <div className="about-asym-text-block">
-              <h3 className="about-asym-block-title">DISPERSION OF KNOWLEDGE</h3>
-              <p className="about-asym-block-desc">
-                By democratizing astrophotography processing pipelines and open astronomical data sets, we minimize barriers for regional universities and empower novice observers with world-class computational tools.
-              </p>
-            </div>
-
-            {/* Split Duo Artwork Plates */}
-            <div className="about-duo-placeholders">
-              <div className="about-duo-item">
-                <div
-                  className="about-media-box"
-                  onClick={(e) => handleImageClick(e, '/images/about/about-spectrum-lines.webp', 'Celestial Star Spectrum Line Refraction Sketch')}
-                  title="Click to view full image"
-                >
-                  <img
-                    src="/images/about/about-spectrum-lines.webp"
-                    alt="Celestial Star Spectrum Line Refraction Sketch"
-                    className="about-plate-img"
-                    loading="lazy"
-                  />
-                  <div className="about-placeholder-overlay">
-                    <span className="about-ph-badge">PLATE 03A</span>
-                    <span className="about-ph-title">Spectral Photometry</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="about-duo-item">
-                <div
-                  className="about-media-box"
-                  onClick={(e) => handleImageClick(e, '/images/about/about-solar-eclipse.webp', 'Total Solar Eclipse Corona and Observatory Silhouette')}
-                  title="Click to view full image"
-                >
-                  <img
-                    src="/images/about/about-solar-eclipse.webp"
-                    alt="Total Solar Eclipse Corona and Observatory Silhouette"
-                    className="about-plate-img"
-                    loading="lazy"
-                  />
-                  <div className="about-placeholder-overlay">
-                    <span className="about-ph-badge">PLATE 03B</span>
-                    <span className="about-ph-title">Solar Corona &amp; Occultation</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 4. FILMSTRIP / HORIZONTAL GALLERY SECTION ── */}
-      <section className="about-strip-section">
-        <div className="about-strip-header reveal">
-          <p className="about-strip-caption">
-            Their collective passion transforms every campus rooftop into a cosmic window, cultivating timeless fascination and rigorous scientific literacy.
-          </p>
-          <a href="/gallery" className="about-see-gallery-link">
-            SEE ARCHIVE <span className="about-arrow-glyph">↗</span>
-          </a>
-        </div>
-
-        {/* Panoramic Filmstrip Artwork Showcase */}
-        <div className="about-filmstrip-panoramic reveal reveal-d1">
-          <div
-            className="about-media-box about-filmstrip-box"
-            onClick={(e) => handleImageClick(e, '/images/about/about-filmstrip-composite.webp', 'Five-panel architectural astronomy sequence')}
-            title="Click to view full image"
-          >
-            <img
-              src="/images/about/about-filmstrip-composite.webp"
-              alt="Five-panel architectural astronomy sequence: Telescope, Saturn, Constellation, Stargazer, Observatory"
-              className="about-filmstrip-composite-img"
-              loading="lazy"
-            />
-          </div>
-        </div>
-
-        {/* Banner with Connecting Line */}
-        <div className="about-spread-banner about-social-banner">
-          <span className="about-banner-left">OUR</span>
-          <span className="about-banner-line" />
-          <span className="about-banner-right">ALLIANCE</span>
-        </div>
-      </section>
-
-      {/* ── 5. ENROLLMENT & DIRECTORY LEDGER ── */}
-      <section className="about-enroll-section">
-        <div className="about-enroll-grid reveal">
-          <div className="about-enroll-copy">
-            <p className="about-enroll-prompt">
-              AFFILIATE YOUR ASTRONOMY CLUB OR BECOME A RECOGNIZED CHAPTER IN THE NATIONAL CONSTELLATION.
-            </p>
-            <div className="about-enroll-action">
-              <a href="/login?role=club" className="about-enroll-link" onClick={handleClubPortalClick}>
-                <span>REGISTER CHAPTER</span>
-                <span className="about-arrow-glyph">→</span>
-              </a>
-            </div>
-          </div>
-
-          <div className="about-enroll-meta-links">
-            <div className="about-meta-col">
-              <span className="about-meta-header">Directory</span>
-              <a href="/clubs" className="about-meta-link">Institutional Clubs</a>
-              <a href="/events" className="about-meta-link">Expeditions</a>
-              <a href="/resources?type=all-resources" className="about-meta-link">Research Tooling</a>
-            </div>
-            <div className="about-meta-col">
-              <span className="about-meta-header">Synergy</span>
-              <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="about-meta-link">Instagram</a>
-              <a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="about-meta-link">LinkedIn</a>
-              <a href="https://discord.gg" target="_blank" rel="noopener noreferrer" className="about-meta-link">Discord</a>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
+    </main>
   )
 }

@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../supabase'
-import Logo3D from '../logo-3d/Logo3D'
+import SpecularButton from '../specular-button/SpecularButton'
 import './navbar.css'
 
 interface NavbarProps {
@@ -8,85 +8,76 @@ interface NavbarProps {
   currentSearch?: string
 }
 
+const links = [['/home', 'Home'], ['/about', 'About'], ['/clubs', 'Clubs'], ['/events', 'Events'], ['/gallery', 'Gallery']]
+
+function readSession() {
+  return {
+    isLoggedIn: localStorage.getItem('isaac_logged_in') === 'true',
+    role: localStorage.getItem('isaac_role') || '',
+  }
+}
+
 export default function Navbar({ currentPath: propPath, currentSearch: propSearch }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [dropdownActive, setDropdownActive] = useState(false)
-  const [settingsDropdownActive, setSettingsDropdownActive] = useState(false)
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [role, setRole] = useState('')
-  const [currentPath, setCurrentPath] = useState(() => propPath || window.location.pathname)
-  const [currentSearch, setCurrentSearch] = useState(() => propSearch ?? window.location.search)
+  const [expanded, setExpanded] = useState<'resources' | 'settings' | null>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const navbar = useRef<HTMLElement>(null)
+  const currentPath = propPath ?? window.location.pathname
+  const currentSearch = propSearch ?? window.location.search
+  const [session, setSession] = useState(readSession)
+
+  function closeMenu() {
+    setMenuOpen(false)
+    setExpanded(null)
+  }
 
   useEffect(() => {
-    if (propPath) {
-      setCurrentPath(propPath)
-    }
-  }, [propPath])
+    const header = navbar.current
+    if (!header || menuOpen || expanded) return
 
-  useEffect(() => {
-    if (propSearch !== undefined) {
-      setCurrentSearch(propSearch)
+    let anchor = window.scrollY
+    const updateHeader = () => {
+      const y = Math.max(0, window.scrollY)
+      // Accumulate small scrolls so a slight trackpad reversal doesn't flash the header.
+      if (y > header.offsetHeight && Math.abs(y - anchor) < 12) return
+      header.toggleAttribute('data-hidden', y > header.offsetHeight && y > anchor)
+      anchor = y
     }
-  }, [propSearch])
 
-  // Close dropdown when clicking outside of the dropdown container (helps with touch screens)
-  useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement
-      if (dropdownActive && !target.closest('.navbar-item-with-dropdown')) {
-        setDropdownActive(false)
-      }
-      if (settingsDropdownActive && !target.closest('.navbar-settings-dropdown')) {
-        setSettingsDropdownActive(false)
-      }
-    }
-    document.addEventListener('click', handleOutsideClick)
+    window.addEventListener('scroll', updateHeader, { passive: true })
     return () => {
-      document.removeEventListener('click', handleOutsideClick)
+      window.removeEventListener('scroll', updateHeader)
+      header.removeAttribute('data-hidden')
     }
-  }, [dropdownActive, settingsDropdownActive])
+  }, [currentPath, currentSearch, menuOpen, expanded])
 
   useEffect(() => {
-    const checkLogin = () => {
-      setIsLoggedIn(localStorage.getItem('isaac_logged_in') === 'true')
-      setRole(localStorage.getItem('isaac_role') || '')
-      if (!propPath) {
-        setCurrentPath(window.location.pathname)
-      }
-      if (propSearch === undefined) {
-        setCurrentSearch(window.location.search)
-      }
+    const sync = () => setSession(readSession())
+    sync()
+    const reset = () => {
+      sync()
+      closeMenu()
     }
-    checkLogin()
-    window.addEventListener('popstate', checkLogin)
-    // Custom storage event just in case
-    window.addEventListener('storage', checkLogin)
+    const outside = (event: Event) => {
+      if (!navbar.current?.contains(event.target as Node)) closeMenu()
+    }
+    const breakpoint = window.matchMedia('(max-width: 1000px)')
+    window.addEventListener('storage', sync)
+    window.addEventListener('popstate', reset)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    breakpoint.addEventListener('change', closeMenu)
     return () => {
-      window.removeEventListener('popstate', checkLogin)
-      window.removeEventListener('storage', checkLogin)
+      window.removeEventListener('storage', sync)
+      window.removeEventListener('popstate', reset)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      breakpoint.removeEventListener('change', closeMenu)
     }
-  }, [propPath, propSearch])
-
-  const handleSettingsMouseEnter = () => {
-    if (window.innerWidth > 1280) {
-      setSettingsDropdownActive(true)
-    }
-  }
-
-  const handleSettingsMouseLeave = () => {
-    if (window.innerWidth > 1280) {
-      setSettingsDropdownActive(false)
-    }
-  }
-
-  const handleSettingsClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    setSettingsDropdownActive(!settingsDropdownActive)
-  }
+  }, [currentPath, currentSearch])
 
   const handleSettingsAction = (action: string) => {
     closeMenu()
-    setSettingsDropdownActive(false)
     if (action === 'logout') {
       try {
         supabase.auth.signOut()
@@ -109,98 +100,52 @@ export default function Navbar({ currentPath: propPath, currentSearch: propSearc
     }
   }
 
-  const toggleMenu = () => {
-    setMenuOpen(!menuOpen)
-    if (menuOpen) {
-      setDropdownActive(false)
-      setSettingsDropdownActive(false)
-    }
-  }
-
-  const closeMenu = () => {
-    setMenuOpen(false)
-    setDropdownActive(false)
-  }
-
-  const handleLogoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (window.location.pathname === '/home' || window.location.pathname === '/') {
-      e.preventDefault()
-      window.location.reload()
-    }
-  }
-
-  const handleMouseEnter = () => {
-    if (window.innerWidth > 1280) {
-      setDropdownActive(true)
-    }
-  }
-
-  const handleMouseLeave = () => {
-    if (window.innerWidth > 1280) {
-      setDropdownActive(false)
-    }
-  }
-
-  const handleResourcesClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    setDropdownActive(!dropdownActive)
-  }
-
+  const { isLoggedIn, role } = session
   return (
-    <nav className="navbar">
-      {/* SpaceX style dimming backdrop overlay */}
-      <div className={`navbar-backdrop-overlay ${dropdownActive || settingsDropdownActive ? 'visible' : ''}`} />
-
+    <nav className="navbar" aria-label="Main" ref={navbar}
+      onFocusCapture={e => e.currentTarget.removeAttribute('data-hidden')}
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return
+        if (expanded) {
+          navbar.current?.querySelector<HTMLButtonElement>('.navbar-dropdown-trigger[aria-expanded="true"]')?.focus()
+          setExpanded(null)
+        } else if (menuOpen) {
+          closeMenu()
+          menuButton.current?.focus()
+        }
+      }}>
+      {menuOpen && <div className="navbar-backdrop" onClick={closeMenu} />}
       <div className="navbar-container">
-        {/* Left Side: Logo */}
-        <a href="/home" className="navbar-logo-wrapper" onClick={handleLogoClick}>
-          <Logo3D className="navbar-logo-img" alt="ISAAC Logo" disableModalView={true} />
+        <a href="/home" className="navbar-logo-wrapper" onClick={closeMenu} aria-label="ISAAC home">
+          <img src="/landing/isaac.webp" alt="" />
+          <span>Indian Synergy of<br />Astronomy &amp;<br />Astrophysics Clubs</span>
         </a>
-
-        {/* Hamburger Toggle Button (Visible below 1280px) */}
-        <button
-          className={`navbar-hamburger ${menuOpen ? 'open' : ''}`}
-          onClick={toggleMenu}
-          aria-label="Toggle menu"
-        >
-          <span className="hamburger-line"></span>
-          <span className="hamburger-line"></span>
-          <span className="hamburger-line"></span>
+        <button ref={menuButton} type="button" className="navbar-hamburger"
+          onClick={() => { setMenuOpen(!menuOpen); setExpanded(null) }}
+          aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-controls="main-links">
+          <span /><span /><span />
         </button>
-
-        {/* Navigation Links */}
-        <div className={`navbar-links ${menuOpen ? 'open' : ''}`}>
+        <div id="main-links" className={`navbar-links ${menuOpen ? 'open' : ''}`}>
           <div className="navbar-links-main">
-            <a href="/home" className="navbar-link" onClick={closeMenu}>Home</a>
-            <a href="/about" className="navbar-link" onClick={closeMenu}>About</a>
-            <a href="/clubs" className="navbar-link" onClick={closeMenu}>Clubs</a>
-            <a href="/events" className="navbar-link" onClick={closeMenu}>Events</a>
-            
-            {/* Resources Item with Dropdown */}
-            <div
-              className={`navbar-item-with-dropdown ${dropdownActive ? 'active' : ''}`}
-              onMouseEnter={handleMouseEnter}
-              onMouseLeave={handleMouseLeave}
-            >
-              <a
-                href="/resources?type=all-resources"
-                className="navbar-link navbar-dropdown-trigger"
-                onClick={handleResourcesClick}
-              >
-                Resources <span className="mobile-only-caret">▼</span>
-              </a>
-              
-              <div className={`navbar-dropdown-menu ${dropdownActive ? 'open' : ''}`}>
-                <a href="/resources?type=constellations" className="dropdown-item" onClick={closeMenu}>
-                  Constellations
-                </a>
-                <a href="/resources?type=all-resources" className="dropdown-item" onClick={closeMenu}>
-                  All Resources
-                </a>
+            {links.map(([path, label]) => (
+              <a key={path} href={path} className="navbar-link" onClick={closeMenu}
+                aria-current={path === currentPath ? 'page' : undefined}>{label}</a>
+            ))}
+            <div className="navbar-item-with-dropdown" onBlur={e => {
+              if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(null)
+            }}>
+              <button type="button" className="navbar-link navbar-dropdown-trigger"
+                aria-expanded={expanded === 'resources'} aria-controls="resource-links"
+                onClick={() => setExpanded(expanded === 'resources' ? null : 'resources')}>
+                Resources
+              </button>
+              <div id="resource-links" className="navbar-dropdown-menu" hidden={expanded !== 'resources'}>
+                <a href="/resources?type=all-resources" onClick={closeMenu}>All resources</a>
+                <a href="/resources?type=constellations" onClick={closeMenu}>Constellations</a>
+                <a href="/publications" onClick={closeMenu}>Publications</a>
+                <a href="/home#apow" onClick={closeMenu}>Picture of the week</a>
               </div>
             </div>
-
-            <a href="/gallery" className="navbar-link" onClick={closeMenu}>Gallery</a>
           </div>
           {isLoggedIn ? (() => {
             const isClubAdmin = role === 'Club Admin'
@@ -211,19 +156,15 @@ export default function Navbar({ currentPath: propPath, currentSearch: propSearc
 
             if (isClubDashboard) {
               return (
-                <div 
-                  className={`navbar-item-with-dropdown navbar-settings-dropdown ${settingsDropdownActive ? 'active' : ''}`}
-                  onMouseEnter={handleSettingsMouseEnter}
-                  onMouseLeave={handleSettingsMouseLeave}
-                >
-                  <a 
-                    href="#settings"
-                    className="navbar-link navbar-dropdown-trigger settings-trigger-btn"
-                    onClick={handleSettingsClick}
-                  >
-                    Settings <span className="mobile-only-caret">▼</span>
-                  </a>
-                  <div className={`navbar-dropdown-menu ${settingsDropdownActive ? 'open' : ''}`}>
+                <div className="navbar-item-with-dropdown" onBlur={e => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(null)
+                }}>
+                  <button type="button" className="navbar-link navbar-dropdown-trigger"
+                    aria-expanded={expanded === 'settings'} aria-controls="settings-links"
+                    onClick={() => setExpanded(expanded === 'settings' ? null : 'settings')}>
+                    Settings
+                  </button>
+                  <div id="settings-links" className="navbar-dropdown-menu" hidden={expanded !== 'settings'}>
                     <a 
                       href="#edit-profile" 
                       className="dropdown-item" 
@@ -264,13 +205,32 @@ export default function Navbar({ currentPath: propPath, currentSearch: propSearc
 
             return null
           })() : (
-            <a href="/login" className="navbar-link navbar-login-link" onClick={closeMenu}>Log In</a>
+            <SpecularButton
+              href="/login"
+              className="navbar-link navbar-login-link navbar-login-specular"
+              size="sm"
+              radius={40}
+              tint="#0b0c12"
+              tintOpacity={0.38}
+              blur={10}
+              textColor="#fffaf0"
+              lineColor="#ffdc99"
+              baseColor="#6f6658"
+              intensity={1.1}
+              idleIntensity={0.4}
+              shineSize={12}
+              shineFade={34}
+              thickness={1.2}
+              glow={1}
+              followMouse
+              proximity={220}
+              onClick={closeMenu}
+            >
+              Sign in
+            </SpecularButton>
           )}
         </div>
       </div>
-
-      {/* Mobile Menu Backdrop */}
-      {menuOpen && <div className="navbar-backdrop" onClick={closeMenu} />}
     </nav>
   )
 }

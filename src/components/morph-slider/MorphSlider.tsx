@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Renderer, Triangle, Program, Mesh, Texture } from 'ogl';
 import { gsap } from 'gsap';
@@ -10,6 +10,13 @@ export type MorphTransition = 'melt' | 'ripple' | 'shear' | 'swirl';
 export interface MorphItem {
   image: string;
   caption?: string;
+  alt?: string;
+}
+
+export interface MorphSliderHandle {
+  next: () => void;
+  prev: () => void;
+  goToIndex: (index: number) => void;
 }
 
 export interface MorphSliderProps {
@@ -27,6 +34,13 @@ export interface MorphSliderProps {
   loop?: boolean;
   radius?: number;
   overlayColor?: string;
+  fit?: 'cover' | 'contain';
+  backgroundColor?: string;
+  dragThreshold?: number;
+  ariaLabel?: string;
+  stageTabIndex?: number;
+  showFallback?: boolean;
+  onIndexChange?: (index: number) => void;
   showCaptions?: boolean;
   showControls?: boolean;
   showIndicators?: boolean;
@@ -43,6 +57,9 @@ interface EngineOptions {
   aberration: number;
   drift: number;
   overlayColor: string;
+  fit: 'cover' | 'contain';
+  backgroundColor: string;
+  dragThreshold: number;
   loop: boolean;
 }
 
@@ -98,6 +115,8 @@ uniform float uTime;
 uniform float uReduce;
 uniform vec2 uPointer;
 uniform vec3 uOverlay;
+uniform vec3 uBg;
+uniform int uFit;
 
 varying vec2 vUv;
 
@@ -157,6 +176,47 @@ vec2 coverUV(vec2 uv, vec2 res, vec2 img) {
   return (uv - 0.5) * s + 0.5;
 }
 
+vec2 containUV(vec2 uv, vec2 res, vec2 img) {
+  float rA = res.x / max(res.y, 1.0);
+  float iA = img.x / max(img.y, 1.0);
+  vec2 s = vec2(1.0);
+  float ratio = rA / max(iA, 0.0001);
+  if (ratio > 1.0) {
+    s.x = ratio;
+  } else {
+    s.y = 1.0 / ratio;
+  }
+  return (uv - 0.5) * s + 0.5;
+}
+
+vec2 fitUV(vec2 uv, vec2 res, vec2 img) {
+  if (uFit == 1) {
+    return containUV(uv, res, img);
+  }
+  return coverUV(uv, res, img);
+}
+
+vec3 sampleSlide(sampler2D tex, vec2 uv, float ca) {
+  if (uFit == 1) {
+    vec2 uR = uv + vec2(ca, 0.0);
+    vec2 uG = uv;
+    vec2 uB = uv - vec2(ca, 0.0);
+    float mR = step(0.0, uR.x) * step(uR.x, 1.0) * step(0.0, uR.y) * step(uR.y, 1.0);
+    float mG = step(0.0, uG.x) * step(uG.x, 1.0) * step(0.0, uG.y) * step(uG.y, 1.0);
+    float mB = step(0.0, uB.x) * step(uB.x, 1.0) * step(0.0, uB.y) * step(uB.y, 1.0);
+    return vec3(
+      mix(uBg.r, texture2D(tex, clamp(uR, 0.0, 1.0)).r, mR),
+      mix(uBg.g, texture2D(tex, clamp(uG, 0.0, 1.0)).g, mG),
+      mix(uBg.b, texture2D(tex, clamp(uB, 0.0, 1.0)).b, mB)
+    );
+  }
+  return vec3(
+    texture2D(tex, uv + vec2(ca, 0.0)).r,
+    texture2D(tex, uv).g,
+    texture2D(tex, uv - vec2(ca, 0.0)).b
+  );
+}
+
 void main() {
   float p = clamp(uProgress, 0.0, 1.0);
   float env = sin(p * PI);
@@ -207,26 +267,20 @@ void main() {
     }
   }
 
-  vec2 sC = coverUV(uvC, uResolution, uCurrentSize);
-  vec2 sN = coverUV(uvN, uResolution, uNextSize);
+  vec2 sC = fitUV(uvC, uResolution, uCurrentSize);
+  vec2 sN = fitUV(uvN, uResolution, uNextSize);
 
   float ca = uReduce < 0.5 ? uAberration * env * 0.03 : 0.0;
 
-  vec3 colC = vec3(
-    texture2D(tCurrent, sC + vec2(ca, 0.0)).r,
-    texture2D(tCurrent, sC).g,
-    texture2D(tCurrent, sC - vec2(ca, 0.0)).b
-  );
-  vec3 colN = vec3(
-    texture2D(tNext, sN + vec2(ca, 0.0)).r,
-    texture2D(tNext, sN).g,
-    texture2D(tNext, sN - vec2(ca, 0.0)).b
-  );
+  vec3 colC = sampleSlide(tCurrent, sC, ca);
+  vec3 colN = sampleSlide(tNext, sN, ca);
 
   vec3 col = mix(colC, colN, m);
 
-  float vig = smoothstep(1.25, 0.25, length(uv - 0.5));
-  col = mix(col, uOverlay, (1.0 - vig) * 0.28);
+  if (uFit == 0) {
+    float vig = smoothstep(1.25, 0.25, length(uv - 0.5));
+    col = mix(col, uOverlay, (1.0 - vig) * 0.28);
+  }
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -273,10 +327,14 @@ class MorphEngine {
   private reducedMotion: boolean;
 
   private current: number;
+  private pendingTarget: number | null = null;
   private animating = false;
   private dragging = false;
   private dragDir = 0;
   private shownIndex: number;
+  private needsRender = true;
+  private lastBg = '';
+  private lastOverlay = '';
   private tween: gsap.core.Tween | null = null;
 
   private renderer: Renderer;
@@ -301,13 +359,18 @@ class MorphEngine {
     this.current = config.startIndex;
     this.shownIndex = config.startIndex;
 
+    const opts = this.getOptions();
+    const bgRgb = hexToRgb(opts.backgroundColor);
+    this.lastBg = opts.backgroundColor;
+    this.lastOverlay = opts.overlayColor;
+
     this.renderer = new Renderer({
       alpha: false,
       antialias: true,
       dpr: Math.min(window.devicePixelRatio || 1, config.dprCap)
     });
     this.gl = this.renderer.gl;
-    this.gl.clearColor(0.05, 0.05, 0.06, 1);
+    this.gl.clearColor(bgRgb[0], bgRgb[1], bgRgb[2], 1);
 
     this.canvas = this.gl.canvas as HTMLCanvasElement;
     this.canvas.className = 'morph-slider-canvas';
@@ -318,7 +381,6 @@ class MorphEngine {
     this.textures = this.items.map(() => makeFallbackTexture(this.gl));
     this.sizes = this.items.map(() => [1600, 1000] as [number, number]);
 
-    const opts = this.getOptions();
     this.program = new Program(this.gl, {
       vertex: vertexShader,
       fragment: fragmentShader,
@@ -338,7 +400,9 @@ class MorphEngine {
         uTime: { value: 0 },
         uReduce: { value: this.reducedMotion ? 1 : 0 },
         uPointer: { value: [0.5, 0.5] },
-        uOverlay: { value: hexToRgb(opts.overlayColor) }
+        uOverlay: { value: hexToRgb(opts.overlayColor) },
+        uBg: { value: bgRgb },
+        uFit: { value: opts.fit === 'contain' ? 1 : 0 }
       }
     });
 
@@ -366,18 +430,29 @@ class MorphEngine {
     this.items.forEach((item, index) => {
       const img = new Image();
       img.crossOrigin = 'anonymous';
+      let loaded = false;
 
       const handleLoad = () => {
+        if (loaded) return;
+        loaded = true;
         const texture = new Texture(this.gl, { generateMipmaps: false });
         texture.image = img;
         this.textures[index] = texture;
         this.sizes[index] = [img.naturalWidth || 1600, img.naturalHeight || 1000];
         if (index === this.current) {
           this.program.uniforms.tCurrent.value = texture;
-          this.program.uniforms.tNext.value = texture;
           this.program.uniforms.uCurrentSize.value = this.sizes[index];
-          this.program.uniforms.uNextSize.value = this.sizes[index];
+          if (!this.animating && !this.dragging) {
+            this.program.uniforms.tNext.value = texture;
+            this.program.uniforms.uNextSize.value = this.sizes[index];
+          }
+          this.canvas.classList.add('is-ready');
+          this.needsRender = true;
           this.renderer.render({ scene: this.mesh });
+        } else if (index === this.pendingTarget) {
+          this.program.uniforms.tNext.value = texture;
+          this.program.uniforms.uNextSize.value = this.sizes[index];
+          this.needsRender = true;
         }
       };
 
@@ -397,22 +472,66 @@ class MorphEngine {
     const h = Math.max(rect.height, 1);
     this.renderer.setSize(w, h);
     this.program.uniforms.uResolution.value = [this.gl.canvas.width, this.gl.canvas.height];
+    this.needsRender = true;
   }
 
   private syncOptions(): void {
     const opts = this.getOptions();
-    this.program.uniforms.uMode.value = TRANSITIONS[opts.transition] ?? 0;
-    this.program.uniforms.uIntensity.value = opts.intensity;
-    this.program.uniforms.uScale.value = opts.scale;
-    this.program.uniforms.uAberration.value = opts.aberration;
-    this.program.uniforms.uDrift.value = opts.drift;
-    this.program.uniforms.uOverlay.value = hexToRgb(opts.overlayColor);
+    const mode = TRANSITIONS[opts.transition] ?? 0;
+    const fit = opts.fit === 'contain' ? 1 : 0;
+    const uniforms = this.program.uniforms;
+    if (uniforms.uMode.value !== mode) {
+      uniforms.uMode.value = mode;
+      this.needsRender = true;
+    }
+    if (uniforms.uIntensity.value !== opts.intensity) {
+      uniforms.uIntensity.value = opts.intensity;
+      this.needsRender = true;
+    }
+    if (uniforms.uScale.value !== opts.scale) {
+      uniforms.uScale.value = opts.scale;
+      this.needsRender = true;
+    }
+    if (uniforms.uAberration.value !== opts.aberration) {
+      uniforms.uAberration.value = opts.aberration;
+      this.needsRender = true;
+    }
+    if (uniforms.uDrift.value !== opts.drift) {
+      uniforms.uDrift.value = opts.drift;
+      this.needsRender = true;
+    }
+    if (uniforms.uFit.value !== fit) {
+      uniforms.uFit.value = fit;
+      this.needsRender = true;
+    }
+    if (this.lastOverlay !== opts.overlayColor) {
+      this.lastOverlay = opts.overlayColor;
+      uniforms.uOverlay.value = hexToRgb(opts.overlayColor);
+      this.needsRender = true;
+    }
+    if (this.lastBg !== opts.backgroundColor) {
+      this.lastBg = opts.backgroundColor;
+      const bgRgb = hexToRgb(opts.backgroundColor);
+      uniforms.uBg.value = bgRgb;
+      this.gl.clearColor(bgRgb[0], bgRgb[1], bgRgb[2], 1);
+      this.needsRender = true;
+    }
+  }
+
+  setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    this.program.uniforms.uReduce.value = reduced ? 1 : 0;
+    this.needsRender = true;
   }
 
   private loop(t: number): void {
+    const opts = this.getOptions();
     this.program.uniforms.uTime.value = t * 0.001;
     if (!this.dragging && !this.animating) this.syncOptions();
-    this.renderer.render({ scene: this.mesh });
+    if (this.dragging || this.animating || opts.drift > 0 || this.needsRender) {
+      this.renderer.render({ scene: this.mesh });
+      this.needsRender = false;
+    }
     this.raf = requestAnimationFrame(this.boundLoop);
   }
 
@@ -421,25 +540,20 @@ class MorphEngine {
     return ((i % n) + n) % n;
   }
 
-  private prepareNext(dir: number): number {
-    const target = this.wrap(this.current + dir);
+  private prepareTarget(target: number, dir: number): void {
+    this.pendingTarget = target;
     this.program.uniforms.tCurrent.value = this.textures[this.current];
     this.program.uniforms.uCurrentSize.value = this.sizes[this.current];
     this.program.uniforms.tNext.value = this.textures[target];
     this.program.uniforms.uNextSize.value = this.sizes[target];
     this.program.uniforms.uDir.value = dir;
-    return target;
+    this.needsRender = true;
   }
 
-  goTo(dir: number): void {
-    if (this.animating || this.dragging || this.items.length < 2) return;
+  private transitionTo(target: number, dir: number): void {
     const opts = this.getOptions();
-    if (!opts.loop) {
-      const raw = this.current + dir;
-      if (raw < 0 || raw > this.items.length - 1) return;
-    }
     this.syncOptions();
-    const target = this.prepareNext(dir);
+    this.prepareTarget(target, dir);
     this.animating = true;
     this.announce(target);
     const duration = this.reducedMotion ? Math.min(opts.duration, 0.4) : opts.duration;
@@ -455,6 +569,26 @@ class MorphEngine {
     );
   }
 
+  goTo(dir: number): void {
+    if (this.animating || this.dragging || this.items.length < 2) return;
+    const opts = this.getOptions();
+    if (!opts.loop) {
+      const raw = this.current + dir;
+      if (raw < 0 || raw > this.items.length - 1) return;
+    }
+    this.transitionTo(this.wrap(this.current + dir), dir);
+  }
+
+  goToIndex(targetIndex: number): void {
+    if (this.animating || this.dragging || this.items.length < 2) return;
+    const opts = this.getOptions();
+    const target = opts.loop
+      ? this.wrap(targetIndex)
+      : Math.max(0, Math.min(this.items.length - 1, targetIndex));
+    if (target === this.current) return;
+    this.transitionTo(target, targetIndex > this.current ? 1 : -1);
+  }
+
   private announce(index: number): void {
     if (index === this.shownIndex) return;
     this.shownIndex = index;
@@ -463,11 +597,13 @@ class MorphEngine {
 
   private commit(target: number): void {
     this.current = target;
+    this.pendingTarget = null;
     this.program.uniforms.tCurrent.value = this.textures[target];
     this.program.uniforms.uCurrentSize.value = this.sizes[target];
     this.program.uniforms.uProgress.value = 0;
     this.animating = false;
     this.tween = null;
+    this.needsRender = true;
     this.announce(target);
   }
 
@@ -481,6 +617,7 @@ class MorphEngine {
 
   setPointer(x: number, y: number): void {
     this.program.uniforms.uPointer.value = [x, y];
+    this.needsRender = true;
   }
 
   beginDrag(): boolean {
@@ -499,15 +636,17 @@ class MorphEngine {
       const raw = this.current + dir;
       if (raw < 0 || raw > this.items.length - 1) {
         this.program.uniforms.uProgress.value = 0;
+        this.needsRender = true;
         return;
       }
     }
     if (dir !== this.dragDir) {
       this.dragDir = dir;
-      this.prepareNext(dir);
+      this.prepareTarget(this.wrap(this.current + dir), dir);
     }
     const progress = Math.min(Math.abs(ndx), 1);
     this.program.uniforms.uProgress.value = progress;
+    this.needsRender = true;
     this.announce(progress > 0.5 ? this.wrap(this.current + dir) : this.current);
   }
 
@@ -516,10 +655,11 @@ class MorphEngine {
     this.dragging = false;
     const p = this.program.uniforms.uProgress.value as number;
     if (this.dragDir === 0) return;
+    const opts = this.getOptions();
     const target = this.wrap(this.current + this.dragDir);
     const duration = this.reducedMotion ? 0.3 : 0.5;
     this.animating = true;
-    if (p > 0.4) {
+    if (p > opts.dragThreshold) {
       this.announce(target);
       this.tween = gsap.to(this.program.uniforms.uProgress, {
         value: 1,
@@ -534,8 +674,10 @@ class MorphEngine {
         duration,
         ease: 'power2.out',
         onComplete: () => {
+          this.pendingTarget = null;
           this.animating = false;
           this.tween = null;
+          this.needsRender = true;
         }
       });
     }
@@ -561,32 +703,44 @@ class MorphEngine {
   }
 }
 
-export default function MorphSlider({
-  items = DEFAULT_ITEMS,
-  startIndex = 0,
-  transition = 'melt',
-  duration = 1.1,
-  ease = 'power2.inOut',
-  intensity = 0.55,
-  scale = 2.4,
-  aberration = 0.35,
-  drift = 0.4,
-  autoplay = false,
-  autoplayDelay = 4,
-  loop = true,
-  radius = 16,
-  overlayColor = '#000000',
-  showCaptions = true,
-  showControls = true,
-  showIndicators = true,
-  className = '',
-  ...props
-}: MorphSliderProps) {
+const MorphSlider = forwardRef<MorphSliderHandle, MorphSliderProps>(function MorphSlider(
+  {
+    items = DEFAULT_ITEMS,
+    startIndex = 0,
+    transition = 'melt',
+    duration = 1.1,
+    ease = 'power2.inOut',
+    intensity = 0.55,
+    scale = 2.4,
+    aberration = 0.35,
+    drift = 0.4,
+    autoplay = false,
+    autoplayDelay = 4,
+    loop = true,
+    radius = 16,
+    overlayColor = '#000000',
+    fit = 'cover',
+    backgroundColor = '#0c0c0e',
+    dragThreshold = 0.4,
+    ariaLabel = 'Image morph slider',
+    stageTabIndex = 0,
+    showFallback = false,
+    onIndexChange,
+    showCaptions = true,
+    showControls = true,
+    showIndicators = true,
+    className = '',
+    ...props
+  }: MorphSliderProps,
+  ref
+) {
   const containerRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<MorphEngine | null>(null);
   const [index, setIndex] = useState(startIndex);
   const [hovering, setHovering] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
 
+  const onIndexChangeRef = useRef(onIndexChange);
   const optsRef = useRef<EngineOptions>({
     transition,
     duration,
@@ -596,44 +750,128 @@ export default function MorphSlider({
     aberration,
     drift,
     overlayColor,
+    fit,
+    backgroundColor,
+    dragThreshold,
     loop
   });
-  optsRef.current = { transition, duration, ease, intensity, scale, aberration, drift, overlayColor, loop };
+
+  useEffect(() => {
+    onIndexChangeRef.current = onIndexChange;
+  }, [onIndexChange]);
+
+  useEffect(() => {
+    optsRef.current = {
+      transition,
+      duration,
+      ease,
+      intensity,
+      scale,
+      aberration,
+      drift,
+      overlayColor,
+      fit,
+      backgroundColor,
+      dragThreshold,
+      loop
+    };
+  }, [transition, duration, ease, intensity, scale, aberration, drift, overlayColor, fit, backgroundColor, dragThreshold, loop]);
+
+  const updateIndex = useCallback((nextIdx: number) => {
+    setIndex(nextIdx);
+    onIndexChangeRef.current?.(nextIdx);
+  }, []);
+
+  const stepFallback = useCallback(
+    (delta: number) => {
+      if (items.length < 2) return;
+      setIndex(prev => {
+        const raw = prev + delta;
+        const nextIdx = loop
+          ? ((raw % items.length) + items.length) % items.length
+          : Math.max(0, Math.min(items.length - 1, raw));
+        if (nextIdx !== prev) onIndexChangeRef.current?.(nextIdx);
+        return nextIdx;
+      });
+    },
+    [items.length, loop]
+  );
+
+  const goToIndex = useCallback(
+    (targetIdx: number) => {
+      if (engineRef.current) {
+        engineRef.current.goToIndex(targetIdx);
+        return;
+      }
+      if (items.length < 2) return;
+      const nextIdx = loop
+        ? ((targetIdx % items.length) + items.length) % items.length
+        : Math.max(0, Math.min(items.length - 1, targetIdx));
+      updateIndex(nextIdx);
+    },
+    [items.length, loop, updateIndex]
+  );
 
   useEffect(() => {
     if (!containerRef.current) return undefined;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let engine: MorphEngine | null = null;
 
-    const engine = new MorphEngine(containerRef.current, {
-      items,
-      startIndex,
-      reducedMotion,
-      dprCap: 2,
-      getOptions: () => optsRef.current,
-      onIndexChange: setIndex
-    });
-    engineRef.current = engine;
+    try {
+      engine = new MorphEngine(containerRef.current, {
+        items,
+        startIndex,
+        reducedMotion: motionQuery.matches,
+        dprCap: 2,
+        getOptions: () => optsRef.current,
+        onIndexChange: updateIndex
+      });
+      engineRef.current = engine;
+      setWebglFailed(false);
+    } catch {
+      engineRef.current = null;
+      setWebglFailed(true);
+    }
+
     setIndex(startIndex);
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      engine?.setReducedMotion(e.matches);
+    };
+    motionQuery.addEventListener('change', onMotionChange);
 
     return () => {
-      engine.destroy();
+      motionQuery.removeEventListener('change', onMotionChange);
+      engine?.destroy();
       engineRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, startIndex]);
+  }, [items, startIndex, updateIndex]);
 
-  useEffect(() => {
-    setIndex(startIndex);
-  }, [startIndex]);
+  const handleNext = useCallback(() => {
+    if (engineRef.current) engineRef.current.next();
+    else stepFallback(1);
+  }, [stepFallback]);
 
-  const handleNext = useCallback(() => engineRef.current?.next(), []);
-  const handlePrev = useCallback(() => engineRef.current?.prev(), []);
+  const handlePrev = useCallback(() => {
+    if (engineRef.current) engineRef.current.prev();
+    else stepFallback(-1);
+  }, [stepFallback]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      next: handleNext,
+      prev: handlePrev,
+      goToIndex
+    }),
+    [handleNext, handlePrev, goToIndex]
+  );
 
   useEffect(() => {
     if (!autoplay || hovering) return undefined;
-    const id = window.setTimeout(() => engineRef.current?.next(), Math.max(autoplayDelay, 1) * 1000);
+    const id = window.setTimeout(handleNext, Math.max(autoplayDelay, 1) * 1000);
     return () => window.clearTimeout(id);
-  }, [autoplay, autoplayDelay, hovering, index]);
+  }, [autoplay, autoplayDelay, hovering, index, handleNext]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -641,11 +879,14 @@ export default function MorphSlider({
     let startX = 0;
     let width = 1;
     let active = false;
+    let hasMoved = false;
 
     const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       const rect = el.getBoundingClientRect();
       width = rect.width || 1;
       startX = e.clientX;
+      hasMoved = false;
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
       engineRef.current?.setPointer(px, 1 - py);
@@ -653,17 +894,22 @@ export default function MorphSlider({
       if (active && el.setPointerCapture) {
         try {
           el.setPointerCapture(e.pointerId);
-        } catch {}
+        } catch {
+          // Pointer capture may fail for synthetic events.
+        }
       }
     };
     const onMove = (e: PointerEvent) => {
       if (!active) return;
-      const ndx = (e.clientX - startX) / width;
-      engineRef.current?.drag(ndx);
+      const dx = e.clientX - startX;
+      if (!hasMoved && Math.abs(dx) < 4) return;
+      hasMoved = true;
+      engineRef.current?.drag(dx / width);
     };
     const onUp = () => {
       if (!active) return;
       active = false;
+      hasMoved = false;
       engineRef.current?.endDrag();
     };
 
@@ -694,13 +940,15 @@ export default function MorphSlider({
   );
 
   const hasCaptions = items.some(item => item.caption);
+  const currentItem = items[index] ?? items[0];
 
   return (
     <div
-      className={`morph-slider ${className}`.trim()}
+      className={`morph-slider ${fit === 'contain' ? 'morph-slider--contain' : ''} ${className}`.trim()}
       style={
         {
           borderRadius: `${radius}px`,
+          backgroundColor,
           '--ms-swap': `${(duration * 0.66).toFixed(3)}s`,
           '--ms-dot': `${(duration * 0.45).toFixed(3)}s`
         } as CSSProperties
@@ -712,12 +960,22 @@ export default function MorphSlider({
       <div
         ref={containerRef}
         className="morph-slider-stage"
-        role="group"
-        aria-roledescription="carousel"
-        aria-label="Image morph slider"
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-      />
+        role={stageTabIndex >= 0 ? 'group' : undefined}
+        aria-roledescription={stageTabIndex >= 0 ? 'carousel' : undefined}
+        aria-label={stageTabIndex >= 0 ? ariaLabel : undefined}
+        tabIndex={stageTabIndex}
+        onKeyDown={stageTabIndex >= 0 ? onKeyDown : undefined}
+      >
+        {(showFallback || webglFailed) && currentItem && (
+          <img
+            className="morph-slider-fallback"
+            src={currentItem.image}
+            alt={currentItem.alt ?? currentItem.caption ?? ''}
+            loading="lazy"
+            draggable={false}
+          />
+        )}
+      </div>
 
       {showCaptions && hasCaptions && (
         <div className="morph-slider-caption" aria-live="polite">
@@ -775,9 +1033,8 @@ export default function MorphSlider({
               aria-label={`Go to slide ${i + 1}`}
               className={`morph-slider-dot ${i === index ? 'is-active' : ''}`}
               onClick={() => {
-                const engine = engineRef.current;
-                if (!engine || i === index) return;
-                engine.goTo(i > index ? 1 : -1);
+                if (i === index) return;
+                goToIndex(i);
               }}
             />
           ))}
@@ -785,4 +1042,6 @@ export default function MorphSlider({
       )}
     </div>
   );
-}
+});
+
+export default MorphSlider;

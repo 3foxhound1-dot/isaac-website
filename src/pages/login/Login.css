@@ -1,553 +1,232 @@
-.login-route-layout {
-  min-height: 100vh;
-  width: 100%;
-  position: relative;
-  background: #00000000;
-  display: flex;
-  flex-direction: column;
-}
-
+.app-container .login-route-layout { background: #0b0e0f; }
+.route-transition-wrapper:has(.login-page-container) { animation: none; will-change: auto; }
 .login-page-container {
-  display: flex;
+  --accent: var(--page-accent);
+  --ivory: #eef4ff;
+  --rule: #9abbe845;
+  --ink: #0b0e0f;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 53% 47%;
   align-items: center;
-  justify-content: center;
-  min-height: 90vh;
-  width: 100%;
-  background: #00000000;
-  box-sizing: border-box;
-  padding: 120px 24px 60px 24px;
+  background: var(--ink);
+  color: var(--ivory);
+  font: 400 1rem/1.6 Montserrat, sans-serif;
+  color-scheme: dark;
 }
-
-.login-cards-container {
-  display: flex;
-  gap: 36px;
-  justify-content: center;
-  align-items: stretch;
-  max-width: 900px;
-  width: 100%;
-  flex-wrap: wrap;
-}
-
-.login-glass-card {
-  flex: 1;
-  min-width: 320px;
-  max-width: 400px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 40%, rgba(0, 0, 0, 0.8) 100%);
-  backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  -webkit-backdrop-filter: url(#glass-displacement) blur(24px) saturate(135%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-top: 1px solid rgba(255, 255, 255, 0.42);
-  border-left: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 4px;
-  padding: 40px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), inset 0 1px 2px rgba(255, 255, 255, 0.4);
-  box-sizing: border-box;
-  animation: cardFadeIn 0.4s cubic-bezier(0.25, 1, 0.5, 1);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-@keyframes cardFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(15px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.login-header {
-  text-align: center;
-  margin-bottom: 32px;
-}
-
-.login-logo {
-  height: 98px;
-  width: auto;
-  margin-bottom: 16px;
-  object-fit: contain;
-}
-
-.login-title {
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 20px;
-  color: #fcfeed;
-  letter-spacing: 2px;
-  margin: 0 0 6px 0;
-  text-transform: uppercase;
-}
-
-.login-subtitle {
-  font-family: 'D-Din', sans-serif;
-  font-size: 11.5px;
-  color: rgba(252, 254, 237, 0.85);
+.login-page-container *, .login-page-container *::before, .login-page-container *::after { box-sizing: border-box; }
+.login-landscape {
+  position: absolute;
+  inset: 0 38% 0 0;
   margin: 0;
+  z-index: -1;
 }
-
-/* Social Buttons */
-.login-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  justify-content: center;
-  height: 100%;
-}
-
-.social-login-btn {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 40%, rgba(0, 0, 0, 0.6) 100%);
-  backdrop-filter: url(#glass-displacement) blur(12px);
-  -webkit-backdrop-filter: url(#glass-displacement) blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-top: 1px solid rgba(255, 255, 255, 0.35);
-  border-left: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 1px rgba(255, 255, 255, 0.25);
-  color: #fcfeed;
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 15px;
-  letter-spacing: 0.5px;
-  padding: 14px 0;
-  border-radius: 4px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  width: 100%;
-}
-
-.social-login-btn:hover {
-  background: #ffffff;
-  color: #000000;
-  border-color: #fcfeed;
-}
-
-.social-login-btn:active {
-  transform: scale(0.98);
-}
-
-.social-icon {
+.login-landscape img {
   display: block;
-  flex-shrink: 0;
-  transition: filter 0.25s ease;
-}
-
-.social-login-btn.apple {
-  color: #fcfeed;
-}
-
-.social-login-btn.apple:hover {
-  background: #ffffff;
-  color: #000000;
-}
-
-/* Club Deck Login Form */
-.club-login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  height: 100%;
   width: 100%;
+  object-fit: cover;
+  object-position: 48% 42%;
+  mask-image: linear-gradient(90deg, #000 45%, transparent 98%);
 }
-
-.input-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  text-align: left;
+.login-landscape::before, .login-landscape::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
-
-.input-label {
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 11px;
-  text-transform: uppercase;
-  color: rgba(252, 254, 237, 0.85);
-  letter-spacing: 1.5px;
+.login-landscape::before {
+  z-index: 1;
+  background: linear-gradient(0deg, var(--ink), #0b0e0fd9 12%, #0b0e0f55 24%, transparent 38%, transparent 76%, #0b0e0fb8);
 }
-
-.login-input {
-  background: linear-gradient(135deg, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.01) 40%, rgba(0, 0, 0, 0.5) 100%);
-  backdrop-filter: url(#glass-displacement) blur(10px);
-  -webkit-backdrop-filter: url(#glass-displacement) blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-top: 1px solid rgba(255, 255, 255, 0.32);
-  border-left: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-  padding: 12px;
-  color: #fcfeed;
-  font-family: 'D-Din', sans-serif;
-  font-size: 14px;
-  letter-spacing: 0.5px;
-  transition: all 0.25s ease;
-  box-sizing: border-box;
-  width: 100%;
+.login-landscape::after {
+  z-index: 1;
+  background-image: radial-gradient(#9fc4f64d .8px, transparent 1.2px);
+  background-size: 7px 7px;
+  mask-image: linear-gradient(110deg, transparent 43%, #000c 72%, transparent 94%),
+    linear-gradient(90deg, #000 62%, transparent 96%);
+  mask-composite: intersect;
 }
-
-.login-input:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: rgba(255, 255, 255, 0.6);
-  background: linear-gradient(135deg, rgba(0, 0, 0, 0.09) 0%, rgba(0, 0, 0, 0.8) 100%);
-}
-
-.club-submit-btn {
-  background: #ffffff;
-  border: 1px solid #ffffff;
-  color: #000000;
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 14px;
-  letter-spacing: 1px;
-  padding: 14px 0;
-  border-radius: 4px;
-  cursor: pointer;
-  margin-top: 10px;
-  width: 100%;
-  text-transform: uppercase;
-  transition: transform 0.15s ease;
-}
-
-.club-submit-btn:hover {
-  background: #ffffff;
-  color: #000000;
-  border-color: #fcfeed;
-}
-
-.club-submit-btn:active {
-  transform: scale(0.98);
-}
-
-.login-error-message {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-family: 'D-Din', sans-serif;
-  font-size: 12px;
-  color: #ff5555;
-  text-align: left;
-  line-height: 1.4;
-  animation: cardFadeIn 0.3s ease-out;
-}
-
-.forgot-password-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  color: #a855f7;
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 12px;
-  cursor: pointer;
-  text-decoration: underline;
-  text-align: left;
-  width: fit-content;
-  transition: color 0.2s ease;
-}
-
-.forgot-password-btn:hover {
-  color: #c084fc;
-}
-
-.club-register-btn {
-  background: transparent;
-  border: 1.5px dashed rgba(240, 240, 250, 0.25);
-  color: rgba(252, 254, 237, 0.85);
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 14px;
-  letter-spacing: 1px;
-  padding: 14px 0;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  margin-top: 10px;
-  width: 100%;
-  text-transform: uppercase;
-  box-sizing: border-box;
-}
-
-.club-register-btn:hover {
-  border-color: #fcfeed;
-  color: #fcfeed;
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.club-register-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Shake Animation and Error Borders */
-@keyframes loginShake {
-
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-
-  20%,
-  60% {
-    transform: translateX(-6px);
-  }
-
-  40%,
-  80% {
-    transform: translateX(6px);
-  }
-}
-
-.shake-animation {
-  animation: loginShake 0.4s ease-in-out;
-}
-
-.login-input.error-border {
-  border-color: #ff3333 !important;
-  box-shadow: 0 0 10px rgba(255, 51, 51, 0.2) !important;
-  background: rgba(255, 51, 51, 0.02) !important;
-}
-
-/* Biometric Passkey Action Button */
-.club-passkey-btn {
-  background: rgb(255, 255, 255);
-  border: 1px solid rgb(0, 0, 0);
-  color: #000000;
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 14px;
-  letter-spacing: 1px;
-  padding: 14px 0;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  margin-top: 10px;
-  width: 100%;
-  text-transform: uppercase;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  box-sizing: border-box;
-}
-
-.club-passkey-btn:hover:not(:disabled) {
-  border-color: #fcfeed;
-}
-
-.club-passkey-btn:active {
-  transform: scale(0.98);
-}
-
-.passkey-btn-icon {
-  flex-shrink: 0;
-}
-
-/* Horizontal Row Buttons */
-.login-row-buttons {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  margin-top: 10px;
-}
-
-.login-row-buttons .club-submit-btn,
-.login-row-buttons .club-register-btn {
-  margin-top: 0;
-  flex: 1;
-}
-
-.role-switch-link {
-  background: none;
-  border: none;
-  color: rgba(252, 254, 237, 0.85);
-  font-family: 'D-Din', sans-serif;
-  font-size: 11.5px;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: color 0.2s ease;
-  text-decoration: underline;
-  padding: 4px 0;
-}
-
-.role-switch-link:hover {
-  color: #fcfeed;
-}
-
-.login-register-link-wrapper {
-  margin-top: 14px;
-  text-align: center;
-  width: 100%;
-}
-
-.login-register-text-link {
-  background: none;
-  border: none;
-  color: rgba(252, 254, 237, 0.85);
-  font-family: 'D-Din', sans-serif;
-  font-size: 12px;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  transition: color 0.2s ease;
-  padding: 4px 0;
-  display: inline-flex;
-  align-items: center;
+.login-landscape figcaption {
+  position: absolute;
+  inset: auto auto 6% 9%;
+  z-index: 2;
+  display: grid;
   gap: 4px;
+  color: #c2cfe0;
+  font-size: .87rem;
 }
-
-.login-register-text-link:hover {
-  color: #fcfeed;
+.login-landscape cite { font: italic 1.45rem/1.3 Georgia, serif; color: var(--ivory); }
+.login-forms {
+  grid-column: 2;
+  width: min(80%, 426px);
+  margin: 0 auto;
+  padding-block: 126px 60px;
+  overflow-wrap: anywhere;
 }
-
-.register-link-arrow {
-  display: inline-block;
-  font-size: 12px;
+.login-panel .login-title {
+  font: 400 clamp(2rem, 3.1vw, 3.3rem)/1.16 'Zen Dots', sans-serif;
+  letter-spacing: -.025em;
+  margin: 0;
+  color: var(--accent);
+  text-wrap: balance;
 }
-
-/* Unregistered Alert */
-.club-unregistered-alert {
-  background: rgba(255, 60, 60, 0.08);
-  border: 1px solid rgba(255, 60, 60, 0.35);
-  border-radius: 4px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
-  text-align: left;
+.login-panel:has(.login-accounts) .login-title { font-size: clamp(2.8rem, 4.8vw, 4.8rem); }
+.login-header { margin-bottom: 30px; }
+.login-subtitle { margin: 16px 0 0; color: #c4d0e2; }
+.login-panel a { text-decoration: none; color: inherit; }
+.login-accounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 30px;
+  border-bottom: 1px solid var(--rule);
 }
-
-.club-unregistered-text {
-  font-family: 'D-Din', sans-serif;
-  font-size: 12px;
-  color: #ff8080;
+.login-accounts a {
+  padding-block: 12px;
+  color: #aab8cc;
+  font-weight: 550;
+  min-height: 48px;
+  text-align: center;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.login-accounts a[aria-current] { border-color: var(--accent); color: var(--ivory); }
+.login-accounts a:hover { color: var(--accent); }
+.login-panel :is(button,input) { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+.login-panel button { cursor: pointer; }
+.login-panel button:disabled { opacity: .56; cursor: default; }
+.login-panel :is(a,button,input):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.login-actions, .club-login-form, .login-panel .input-group { display: flex; flex-direction: column; gap: 14px; }
+.login-panel :is(.social-login-btn,.club-submit-btn,.club-passkey-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border: 1px solid #cfe0fa5c;
+  border-radius: 7px;
+  font-weight: 550;
+  font-size: 1rem;
   line-height: 1.4;
+  min-height: 56px;
+  padding: 10px 16px;
+  background: #ffffff04;
 }
-
-/* Verified Club Badge Card */
-.club-verified-badge-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: rgba(252, 254, 237, 0.04);
-  border: 1px solid rgba(252, 254, 237, 0.16);
-  border-radius: 4px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
+.login-actions svg { width: 21px; height: 21px; flex-shrink: 0; }
+.login-panel :is(.social-login-btn.google,.club-submit-btn) {
+  background: var(--ivory);
+  border-color: var(--ivory);
+  color: var(--ink);
+  font-weight: 650;
 }
-
-.club-verified-badge-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
+.login-panel :is(.social-login-btn,.club-passkey-btn):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #9dc5f812;
 }
-
-.club-verified-badge-name {
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 13px;
-  color: #fcfeed;
+.login-panel :is(.social-login-btn.google,.club-submit-btn):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
 }
-
-.club-verified-badge-handle {
-  font-family: 'D-Din', sans-serif;
-  font-size: 11px;
-  color: rgba(252, 254, 237, 0.55);
-}
-
-.club-change-username-btn {
-  background: none;
-  border: 1px solid rgba(252, 254, 237, 0.2);
-  border-radius: 4px;
-  color: #fcfeed;
-  font-family: 'D-Din', sans-serif;
-  font-size: 11px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-
-/* First-Access Security Protocol Badge */
-.first-login-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(0, 0, 0, 0.08);
-  border: 1px solid rgba(255, 215, 0, 0.3);
-  color: #ffd700;
-  font-family: 'D-Din-Bold', sans-serif;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 4px 10px;
-  border-radius: 4px;
-  margin-bottom: 12px;
-}
-
-/* Forgot Password Link Button */
-.forgot-password-btn {
-  background: none;
-  border: none;
-  font-family: 'D-Din', sans-serif;
-  font-size: 11.5px;
-  color: rgba(252, 254, 237, 0.75);
-  cursor: pointer;
-  transition: color 0.15s ease;
-  padding: 0;
-  text-decoration: none;
-}
-
-.forgot-password-btn:hover:not(:disabled) {
-  color: #fcfeed;
-  text-decoration: underline;
-}
-
-.forgot-password-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* User Email OTP Verification Action Buttons */
-.otp-actions-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.login-actions .club-passkey-btn { border-color: transparent; color: var(--accent); background: none; }
+.login-actions .club-passkey-btn:hover:not(:disabled) { border-color: transparent; }
+.club-login-form { gap: 20px; }
+.login-panel .input-group { gap: 8px; }
+.login-panel .input-label { font-size: .95rem; font-weight: 500; }
+.login-panel .login-input {
+  min-height: 52px;
   width: 100%;
-  margin-top: 10px;
-  box-sizing: border-box;
+  min-width: 0;
+  background: #9dc5f808;
+  border: 1px solid #cfe0fa5c;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 1rem;
+  scroll-margin-top: 140px;
 }
-
-.otp-action-link {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  outline: none;
-  padding: 6px 14px;
-  font-family: 'D-Din', sans-serif;
-  font-size: 11.5px;
-  letter-spacing: 0.5px;
-  color: rgba(252, 254, 237, 0.7);
-  cursor: pointer;
-  border-radius: 4px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+.login-panel .login-input::placeholder { color: #8f9fb5; }
+.login-panel .login-input:is(.error-border,.shake-animation) { border-color: #ffa394; }
+.login-password { position: relative; }
+.login-password .login-input { padding-right: 80px; }
+.login-password button { position: absolute; inset: 5px 5px 5px auto; padding-inline: 10px; }
+.login-recover { text-align: right; margin-block: -18px -8px; }
+.login-panel :is(.login-register-text-link,.forgot-password-btn,.club-register-btn,.otp-action-link),
+.login-password button {
+  color: var(--accent);
+  font-size: .9375rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.login-panel :is(.login-register-text-link,.forgot-password-btn,.club-register-btn,.otp-action-link) {
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-
-.otp-action-link:hover:not(:disabled) {
-  color: #fcfeed;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.3);
+.login-panel :is(.login-register-text-link,.forgot-password-btn,.club-register-btn,.otp-action-link,.login-password button):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-
-.otp-action-link:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  color: rgba(252, 254, 237, 0.35);
-  border-color: rgba(255, 255, 255, 0.06);
+.login-register-text-link { align-self: center; margin-top: -10px; }
+.login-panel :is(.login-error-message,.club-unregistered-alert,.login-notice) {
+  color: #ffc7b8;
+  font-size: .94rem;
+  line-height: 1.55;
 }
+.login-panel .login-notice { color: var(--accent); margin: 0 0 18px; }
+.login-panel .otp-actions-row { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; }
 
-.otp-action-link.cancel-link {
-  color: rgba(252, 254, 237, 0.55);
-  border-color: transparent;
+@media (min-width: 761px) {
+  .login-panel:has(.login-accounts) { min-height: 530px; }
 }
-
-.otp-action-link.cancel-link:hover {
-  color: #ff6b6b;
-  background: rgba(255, 107, 107, 0.08);
-  border-color: rgba(255, 107, 107, 0.25);
+@media (max-width: 1030px) {
+  .login-page-container { grid-template-columns: 46% 54%; }
+  .login-landscape { right: 45%; }
+  .login-forms { width: min(84%, 400px); }
 }
+@media (max-width: 760px) {
+  .login-page-container {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: clamp(218px, 33svh, 330px) 0 68px;
+  }
+  .login-landscape { inset: 0; }
+  .login-landscape picture { display: block; height: clamp(285px, 42svh, 410px); }
+  .login-landscape img {
+    object-position: center 32%;
+    mask-image: linear-gradient(0deg, transparent, #000 42%, #000 70%, #0007);
+  }
+  .login-landscape::before { display: none; }
+  .login-landscape::after { height: 350px; mask-image: linear-gradient(0deg, transparent, #0008 30%, transparent 74%); }
+  .login-landscape figcaption {
+    inset: auto 5.5% 24px;
+    display: block;
+    text-align: center;
+    font-size: .77rem;
+    color: #b4c2d6;
+  }
+  .login-landscape cite { font-size: .91rem; color: inherit; }
+  .login-landscape cite::after { content: ' · '; }
+  .login-forms { padding: 0; width: min(89%, 426px); }
+  .login-header { margin-bottom: 24px; }
+  .login-accounts { margin-top: 16px; }
+  .club-login-form { gap: 16px; }
+  .login-panel .input-group { gap: 6px; }
+  .login-recover { margin-top: -14px; }
+  .login-panel .login-title { font-size: 1.9rem; }
+  .login-panel:has(.login-accounts) .login-title { font-size: 2.64rem; }
+  .login-panel :is(.social-login-btn,.club-submit-btn,.club-passkey-btn) { font-size: .96rem; padding-inline: 10px; gap: 10px; }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .login-page-container { padding-top: 178px; padding-bottom: 76px; }
+  .login-landscape picture { height: 238px; }
+  .login-landscape img { object-position: center 26%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-page-container { animation: login-fade .4s ease-out; }
+  .login-panel :is(button,a) { transition: color .2s ease, background-color .2s ease, border-color .2s ease; }
+}
+@keyframes login-fade { from { opacity: 0; } to { opacity: 1; } }

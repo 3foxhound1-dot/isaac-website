@@ -1,50 +1,36 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { lazy, Suspense, useLayoutEffect, useEffect, useRef, useState, useCallback } from 'react'
 import gsap from 'gsap'
-import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { getDeviceTier } from '../logo-3d/deviceTier'
 import { useMediaViewer } from './MediaViewerContext'
 import MorphSlider from '../morph-slider/MorphSlider'
 import './MediaViewerModal.css'
 
-let cachedGLTF: GLTF | null = null
-let loadPromise: Promise<GLTF> | null = null
-
-function loadGLTFModel(): Promise<GLTF> {
-  if (cachedGLTF) return Promise.resolve(cachedGLTF)
-  if (!loadPromise) {
-    const loader = new GLTFLoader()
-    loadPromise = new Promise((resolve, reject) => {
-      loader.load(
-        '/logo/isaac-logo.glb',
-        (gltf) => {
-          cachedGLTF = gltf
-          resolve(gltf)
-        },
-        undefined,
-        (error) => {
-          console.error('Failed to load ISAAC 3D model in viewer:', error)
-          loadPromise = null
-          reject(error)
-        }
-      )
-    })
-  }
-  return loadPromise
-}
+const LogoViewer = lazy(() => import('./LogoViewer'))
 
 export default function MediaViewerModal() {
   const { isOpen, currentMedia, closeMedia } = useMediaViewer()
   const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
-  const canvasContainerRef = useRef<HTMLDivElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
   const [isClosing, setIsClosing] = useState(false)
+
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current
+    if (!isOpen || !overlay?.parentElement) return
+    const trigger = document.activeElement
+    const behind = Array.from(overlay.parentElement.children)
+      .filter((el): el is HTMLElement => el instanceof HTMLElement && el !== overlay && !el.inert)
+    closeRef.current?.focus({ preventScroll: true })
+    behind.forEach(el => { el.inert = true })
+    return () => {
+      behind.forEach(el => { el.inert = false })
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
+  }, [isOpen])
 
   // Smooth exit animation before unmounting
   const handleClose = useCallback(() => {
     if (isClosing || !isOpen) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return closeMedia()
     setIsClosing(true)
 
     const overlay = overlayRef.current
@@ -94,6 +80,17 @@ export default function MediaViewerModal() {
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && overlayRef.current) {
+        const items = Array.from(overlayRef.current.querySelectorAll<HTMLElement>(
+          'button:enabled, a[href], [tabindex="0"]'
+        )).filter(el => el.tabIndex >= 0 && el.getClientRects().length)
+        const first = items[0], last = items[items.length - 1]
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+          e.preventDefault()
+          const target = e.shiftKey ? last : first
+          target?.focus()
+        }
+      }
       if (e.key === 'Escape') {
         handleClose()
       }
@@ -111,7 +108,7 @@ export default function MediaViewerModal() {
 
   // Entry animation: smooth expand from clicked location
   useEffect(() => {
-    if (!isOpen || isClosing) return
+    if (!isOpen || isClosing || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     const overlay = overlayRef.current
     const content = contentRef.current
@@ -161,164 +158,7 @@ export default function MediaViewerModal() {
         { opacity: 1, duration: 0.25, ease: 'power2.out' }
       )
     }
-  }, [isOpen, currentMedia])
-
-  // 3D Scene setup when viewing Logo3D
-  useEffect(() => {
-    if (!isOpen || currentMedia?.type !== 'logo3d') return
-    const container = canvasContainerRef.current
-    if (!container) return
-
-    let isDisposed = false
-    let animationFrameId = 0
-    let renderer: THREE.WebGLRenderer | null = null
-    let pmremGenerator: THREE.PMREMGenerator | null = null
-    let envTexture: THREE.Texture | null = null
-
-    const scene = new THREE.Scene()
-    const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100)
-    camera.position.set(0, 0, 3.8)
-
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.8)
-    scene.add(ambientLight)
-
-    const keyLight = new THREE.DirectionalLight(0xffffff, 3.2)
-    keyLight.position.set(4, 5, 5)
-    scene.add(keyLight)
-
-    const rimLight = new THREE.DirectionalLight(0xa855f7, 2.2)
-    rimLight.position.set(-4, -3, -4)
-    scene.add(rimLight)
-
-    const fillLight = new THREE.PointLight(0xffffff, 1.5, 12)
-    fillLight.position.set(0, 2, 4)
-    scene.add(fillLight)
-
-    try {
-      renderer = new THREE.WebGLRenderer({
-        alpha: true,
-        antialias: true,
-        powerPreference: 'high-performance',
-      })
-
-      // Supersampling on capable devices (PC / High Tier) to eliminate pixelation and jagged edges
-      const isHighTier = getDeviceTier() === 'high'
-      const pixelRatio = isHighTier
-        ? Math.min(Math.max(window.devicePixelRatio, 2), 3)
-        : Math.min(window.devicePixelRatio, 1.5)
-
-      renderer.setPixelRatio(pixelRatio)
-      renderer.toneMapping = THREE.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.3
-      renderer.outputColorSpace = THREE.SRGBColorSpace
-      renderer.domElement.className = 'minimal-viewer-3d-canvas'
-      container.appendChild(renderer.domElement)
-
-      // Studio Environment map provides realistic 360 reflections for metallic PBR shaders
-      pmremGenerator = new THREE.PMREMGenerator(renderer)
-      const roomEnv = new RoomEnvironment()
-      envTexture = pmremGenerator.fromScene(roomEnv, 0.04).texture
-      scene.environment = envTexture
-    } catch (e) {
-      console.warn('WebGL initialization failed:', e)
-      return
-    }
-
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enableDamping = true
-    controls.dampingFactor = 0.05
-    controls.rotateSpeed = 0.8
-    controls.enableZoom = true
-    controls.minDistance = 1.8
-    controls.maxDistance = 7.0
-    controls.autoRotate = true
-    controls.autoRotateSpeed = 1.2
-
-    const updateSize = () => {
-      if (!container || !renderer) return
-      const rect = container.getBoundingClientRect()
-      const width = Math.max(rect.width, 100)
-      const height = Math.max(rect.height, 100)
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-      renderer.setSize(width, height, false)
-    }
-
-    updateSize()
-    const resizeObserver = new ResizeObserver(() => updateSize())
-    resizeObserver.observe(container)
-
-    let modelGroup: THREE.Group | null = null
-
-    loadGLTFModel().then((gltf) => {
-      if (isDisposed) return
-      const cloned = gltf.scene.clone(true)
-      modelGroup = new THREE.Group()
-      modelGroup.add(cloned)
-
-      const box = new THREE.Box3().setFromObject(cloned)
-      const center = box.getCenter(new THREE.Vector3())
-      cloned.position.sub(center)
-
-      cloned.traverse((child: any) => {
-        if (child.isMesh) {
-          // Recompute high-precision 32-bit float vertex normals to remove 8-bit quantization banding
-          if (child.geometry) {
-            child.geometry.computeVertexNormals()
-          }
-
-          // State-of-the-art physical metallic material with clearcoat sheen
-          child.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#fcfeed'),
-            metalness: 0.82,
-            roughness: 0.16,
-            clearcoat: 0.45,
-            clearcoatRoughness: 0.12,
-            reflectivity: 0.95,
-            envMapIntensity: 1.6,
-          })
-        }
-      })
-
-      scene.add(modelGroup)
-
-      // Smooth entry spin from point
-      modelGroup.scale.set(0.001, 0.001, 0.001)
-      modelGroup.rotation.y = -Math.PI * 2
-      gsap.to(modelGroup.scale, { x: 1, y: 1, z: 1, duration: 0.75, ease: 'back.out(1.2)' })
-      gsap.to(modelGroup.rotation, { y: 0, duration: 0.75, ease: 'power3.out' })
-
-      const animate = () => {
-        if (isDisposed) return
-        animationFrameId = requestAnimationFrame(animate)
-        controls.update()
-        if (renderer) {
-          renderer.render(scene, camera)
-        }
-      }
-      animate()
-    })
-
-    return () => {
-      isDisposed = true
-      cancelAnimationFrame(animationFrameId)
-      resizeObserver.disconnect()
-      controls.dispose()
-      if (pmremGenerator) {
-        pmremGenerator.dispose()
-      }
-      if (envTexture) {
-        envTexture.dispose()
-      }
-      if (renderer) {
-        if (renderer.domElement.parentNode === container) {
-          container.removeChild(renderer.domElement)
-        }
-        renderer.dispose()
-      }
-      scene.clear()
-    }
-  }, [isOpen, currentMedia])
+  }, [isOpen, currentMedia, isClosing])
 
   if (!isOpen || !currentMedia) return null
 
@@ -329,10 +169,12 @@ export default function MediaViewerModal() {
       onClick={handleClose}
       role="dialog"
       aria-modal="true"
+      aria-label={currentMedia.type === 'gallery' ? 'Photograph viewer' : currentMedia.type === 'logo3d' ? 'ISAAC logo' : currentMedia.alt || 'Image viewer'}
     >
       {/* Minimal "X" Close Button */}
       <button
         type="button"
+        ref={closeRef}
         className="minimal-viewer-close-btn"
         onClick={(e) => {
           e.stopPropagation()
@@ -358,7 +200,7 @@ export default function MediaViewerModal() {
           />
         ) : currentMedia.type === 'logo3d' ? (
           <div className="minimal-viewer-3d-stage">
-            <div ref={canvasContainerRef} className="minimal-viewer-3d-canvas-wrap" />
+            <Suspense fallback={<p role="status">Loading logo…</p>}><LogoViewer /></Suspense>
           </div>
         ) : (
           <div className="minimal-viewer-gallery-stage">
@@ -366,6 +208,8 @@ export default function MediaViewerModal() {
               key={`morph-${currentMedia.startIndex}`}
               items={currentMedia.items}
               startIndex={currentMedia.startIndex}
+              fit="contain"
+              showFallback={true}
               showControls={true}
               showIndicators={true}
               showCaptions={true}

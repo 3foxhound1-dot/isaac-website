@@ -1,0 +1,38 @@
+.isaac-policy {
+  width:min(88%,1180px);
+  margin:auto;
+  display:grid;
+  grid-template-columns:minmax(0,32fr) minmax(0,60fr);
+  gap:8%;
+  padding:clamp(112px,10vw,160px) 0 84px;
+  color:#d8dcdd;
+  font:400 1rem/1.74 Montserrat,sans-serif;
+}
+.isaac-policy header {align-self:start;position:sticky;top:108px}
+.isaac-policy h1, .isaac-policy h2 {
+  color:#fffaf2;
+  margin:0;
+  font:400 clamp(2.1rem,4vw,3.85rem)/1.14 'Zen Dots',sans-serif;
+  letter-spacing:-.034em;
+  text-wrap:balance;
+}
+.isaac-policy h2 {font-size:clamp(1.3rem,1.85vw,1.8rem);line-height:1.32;margin-bottom:18px}
+.isaac-policy p {margin:0 0 14px}
+.isaac-policy dl, .isaac-policy dd {margin:0}
+.isaac-policy dt {font-weight:600;color:#fffaf2;margin-top:20px}
+.isaac-policy nav {display:grid;justify-items:start;margin-top:28px;font:400 1.12rem/1.4 'D-Din',sans-serif}
+.isaac-policy a {color:var(--page-accent);text-underline-offset:4px;overflow-wrap:anywhere}
+.isaac-policy nav a {padding:8px 0;text-decoration:none}
+.isaac-policy a:hover {color:#fffaf2;text-decoration:underline}
+.isaac-policy a:focus-visible {outline:2px solid var(--page-accent);outline-offset:4px}
+.isaac-policy section {scroll-margin-top:110px;padding:0 0 28px;margin-bottom:36px;border-bottom:1px solid #fffaf231}
+@media(max-width:820px) {
+  .isaac-policy {display:block;padding-top:100px}
+  .isaac-policy header {position:static;margin-bottom:38px}
+  .isaac-policy nav {grid-template-columns:1fr 1fr;gap:2px 18px}
+}
+@media(max-width:460px) {
+  .isaac-policy nav {grid-template-columns:1fr;margin-top:16px}
+  .isaac-policy {font-size:.96rem}
+}
+@media(max-height:600px) {.isaac-policy header {position:static}}

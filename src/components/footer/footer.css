@@ -1,5 +1,6 @@
 /* ── ISAAC ARCHITECTURAL EDITORIAL FOOTER ── */
 .footer {
+  scroll-margin-top: 104px;
   width: 100%;
   background: rgba(6, 6, 9, 0.82);
   backdrop-filter: url(#glass-displacement) blur(20px) saturate(140%);
@@ -10,6 +11,7 @@
   position: relative;
   z-index: 6;
   color: #fcfeed;
+  overflow-x: clip;
 }
 
 .footer-container {
@@ -23,21 +25,62 @@
 
 /* ── NEWSLETTER SUBSCRIPTION SECTION ── */
 .footer-newsletter-wrap {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(380px, 480px);
+  grid-template-areas: "cover copy form";
   align-items: center;
-  justify-content: space-between;
-  gap: 40px;
-  padding-bottom: 38px;
+  column-gap: 30px;
+  row-gap: 0;
+  padding-bottom: 40px;
   border-bottom: 1px solid rgba(252, 254, 237, 0.12);
   width: 100%;
   box-sizing: border-box;
 }
 
+.footer-newsletter-issue {
+  grid-area: cover;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 128px;
+  flex-shrink: 0;
+}
+
+.footer-newsletter-cover-frame {
+  width: 100%;
+  border: 1px solid rgba(252, 254, 237, 0.18);
+  border-radius: 2px;
+  overflow: hidden;
+  background: #061a3b;
+  box-sizing: border-box;
+}
+
+.footer-newsletter-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 520 / 736;
+  object-fit: cover;
+}
+
+.footer-newsletter-caption {
+  font-family: 'D-Din', sans-serif;
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.35px;
+  color: rgba(252, 254, 237, 0.62);
+  margin: 0;
+  white-space: nowrap;
+}
+
 .footer-newsletter-copy {
+  grid-area: copy;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-width: 580px;
+  max-width: 440px;
+  min-width: 0;
 }
 
 .footer-newsletter-tag {
@@ -77,11 +120,13 @@
 }
 
 .footer-newsletter-form {
+  grid-area: form;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 100%;
   max-width: 480px;
+  justify-self: end;
 }
 
 .footer-newsletter-input-wrap {
@@ -157,8 +202,44 @@
   cursor: default;
 }
 
+.footer-newsletter-submit-btn.footer-newsletter-specular {
+  border: 0;
+  border-radius: var(--sb-radius);
+  min-height: 44px;
+  padding: 12px 22px;
+  color: var(--sb-text-color);
+  background: color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), transparent);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.2s ease, background-color 0.2s ease;
+}
+
+.footer-newsletter-submit-btn.footer-newsletter-specular.specular-button--fallback {
+  border: 1px solid color-mix(in srgb, var(--sb-base-color) 75%, transparent);
+}
+
+.footer-newsletter-submit-btn.footer-newsletter-specular:hover:not(:disabled) {
+  color: #f6d7a2;
+  background: color-mix(in srgb, #f6d7a2 10%, color-mix(in srgb, var(--sb-tint) calc(var(--sb-tint-opacity) * 100%), transparent));
+}
+
+.footer-newsletter-submit-btn.footer-newsletter-specular.loading {
+  cursor: wait;
+}
+
+.footer-newsletter-submit-btn.footer-newsletter-specular.success {
+  cursor: default;
+}
+
 .footer-btn-arrow {
   display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .footer-btn-arrow, .footer-link-arrow {
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .footer-newsletter-submit-btn:hover:not(:disabled) .footer-btn-arrow,
+  .footer-club-link:hover .footer-link-arrow {
+    transform: translate(2px, -2px);
+  }
 }
 
 .footer-newsletter-status {
@@ -194,6 +275,7 @@
 .footer-top-grid {
   display: grid;
   grid-template-columns: 1.2fr 0.95fr 1.85fr;
+  box-sizing: border-box;
   align-items: stretch;
   width: 100%;
 }
@@ -233,7 +315,7 @@
 
 .footer-logo-3d {
   height: 124px;
-  /*Final size no changes should be made*/
+  max-width: 100%;
   width: auto;
 }
 
@@ -415,6 +497,36 @@
 }
 
 /* ── RESPONSIVE: TABLET & MOBILE ── */
+@media (max-width: 1080px) {
+  .footer-newsletter-wrap {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "cover copy"
+      "cover form";
+    align-items: center;
+    column-gap: 28px;
+    row-gap: 18px;
+    padding-bottom: 32px;
+  }
+
+  .footer-newsletter-issue {
+    width: 118px;
+    align-self: center;
+  }
+
+  .footer-newsletter-copy {
+    max-width: 600px;
+    align-self: end;
+  }
+
+  .footer-newsletter-form {
+    max-width: 600px;
+    justify-self: start;
+    align-self: start;
+  }
+}
+
 @media (max-width: 900px) {
   .footer {
     padding: 32px 24px 28px;
@@ -426,32 +538,12 @@
 
   /* Newsletter responsive */
   .footer-newsletter-wrap {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 20px;
     padding-bottom: 28px;
-  }
-
-  .footer-newsletter-copy {
-    max-width: 100%;
-  }
-
-  .footer-newsletter-form {
-    max-width: 100%;
   }
 
   .footer-newsletter-input-wrap {
     flex-direction: row;
     width: 100%;
-  }
-
-  /* Full form banner moves to TOP on mobile matching Image 2 */
-  .footer-fullform-wrap {
-    order: -1;
-    border-top: none;
-    border-bottom: 1px solid rgba(252, 254, 237, 0.1);
-    padding-top: 0;
-    padding-bottom: 18px;
   }
 
   .footer-fullform-text {
@@ -463,14 +555,13 @@
     letter-spacing: 0.8px;
   }
 
-  /* Single column with continuous left border line matching Image 2 */
+
   .footer-top-grid {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 30px;
     border-left: 1px solid rgba(252, 254, 237, 0.16);
     padding-left: 20px;
-    margin-left: 2px;
+    margin-left: 0;
   }
 
   .footer-col {
@@ -482,6 +573,8 @@
     padding-right: 0;
   }
 
+  .footer-col-contact { grid-column: 1 / -1; }
+
   .footer-contact-details {
     grid-template-columns: 1fr;
     gap: 18px;
@@ -492,6 +585,39 @@
     padding-top: 14px;
     flex-direction: row;
     justify-content: space-between;
+  }
+}
+
+@media (max-width: 620px) {
+  .footer-newsletter-wrap {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "cover copy"
+      "form form";
+    align-items: center;
+    column-gap: 18px;
+    row-gap: 18px;
+    padding-bottom: 26px;
+  }
+
+  .footer-newsletter-issue {
+    width: 108px;
+    gap: 6px;
+  }
+
+  .footer-newsletter-caption {
+    font-size: 10.5px;
+    letter-spacing: 0.2px;
+  }
+
+  .footer-newsletter-copy {
+    align-self: center;
+    max-width: 100%;
+  }
+
+  .footer-newsletter-form {
+    max-width: 100%;
   }
 }
 
@@ -524,4 +650,34 @@
     align-items: flex-start;
     gap: 6px;
   }
+}
+
+@media (max-width: 360px) {
+  .footer-newsletter-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "cover"
+      "copy"
+      "form";
+    row-gap: 16px;
+  }
+
+  .footer-newsletter-issue {
+    width: 120px;
+    justify-self: start;
+  }
+
+  .footer-newsletter-caption {
+    font-size: 11px;
+    letter-spacing: 0.3px;
+  }
+}
+.footer-fullform-text { flex-wrap: wrap; gap: 4px 8px; }
+.footer-newsletter-input { min-width: 0; font-size: 16px; }
+.footer-newsletter-desc, .footer-org-desc, .footer-link { font-size: 16px; }
+.footer-newsletter-title { text-transform: none; }
+.footer-col { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .footer-top-grid { grid-template-columns: minmax(0,1fr); }
 }

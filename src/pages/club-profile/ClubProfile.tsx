@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import BorderGlow from '../../components/border-glow/BorderGlow'
+import { useAuroraLoader } from '../../components/aurora-loader'
 import { supabase } from '../../supabase'
 import './ClubProfile.css'
 
@@ -26,11 +27,16 @@ export default function ClubProfile({ username }: ClubProfileProps) {
   // Routing & Fetching State
   const [loading, setLoading] = useState(true)
   const [exists, setExists] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
+  const { beginTask } = useAuroraLoader()
 
   useEffect(() => {
+    let cancelled = false
+    let releaseLoader: (() => void) | null = null
+
     const fetchClubData = async () => {
       try {
-        const cacheKey = `club_profile_${username.toLowerCase()}`
+        const cacheKey = `public_club_${username.toLowerCase()}`
         const cached = sessionStorage.getItem(cacheKey)
         let cacheHit = false
 
@@ -61,14 +67,19 @@ export default function ClubProfile({ username }: ClubProfileProps) {
 
         if (!cacheHit) {
           setLoading(true)
+          releaseLoader = beginTask('Loading club profile')
         }
 
         const { data, error } = await supabase
           .from('clubs')
-          .select('*')
+          .select('club_name,institution,logo,banner,est_year,verified,instagram,linkedin,youtube,facebook,discord,github,status')
           .eq('username', username.toLowerCase())
+          .eq('verified', true)
+          .neq('status', 'rejected')
+          .abortSignal(AbortSignal.timeout(10000))
           .maybeSingle()
 
+        if (cancelled) return
         if (error) throw error
 
         if (data && data.status !== 'rejected') {
@@ -106,19 +117,29 @@ export default function ClubProfile({ username }: ClubProfileProps) {
           setExists(false)
         }
       } catch (err) {
+        if (cancelled) return
         console.error("Error fetching club profile:", err)
-        if (!sessionStorage.getItem(`club_profile_${username.toLowerCase()}`)) {
+        setUnavailable(true)
+        if (!sessionStorage.getItem(`public_club_${username.toLowerCase()}`)) {
           setExists(false)
         }
       } finally {
-        setLoading(false)
+        releaseLoader?.()
+        if (!cancelled) {
+          setLoading(false)
+        }
       }
     }
 
     if (username) {
       fetchClubData()
     }
-  }, [username])
+
+    return () => {
+      cancelled = true
+      releaseLoader?.()
+    }
+  }, [username, beginTask])
 
   const getInstagramUrl = (handle: string) => `https://instagram.com/${handle}`
   const getLinkedInUrl = (handle: string) => {
@@ -143,15 +164,7 @@ export default function ClubProfile({ username }: ClubProfileProps) {
   }
 
   if (loading) {
-    return (
-      <div className="club-profile-loading-container">
-        <div className="loading-orbit-loader">
-          <div className="orbit-spinner spinner-outer"></div>
-          <div className="orbit-spinner spinner-inner"></div>
-          <div className="loading-text">TRACING TELEMETRY SIGNALS...</div>
-        </div>
-      </div>
-    )
+    return <div className="club-profile-loading-container" aria-busy="true" />
   }
 
   if (!exists) {
@@ -162,12 +175,12 @@ export default function ClubProfile({ username }: ClubProfileProps) {
             <div className="orbital-ring ring-1"></div>
             <div className="orbital-ring ring-2"></div>
           </div>
-          <h2 className="profile-404-title">SECTOR COORDINATES UNREGISTERED</h2>
+          <h1 className="profile-404-title">{unavailable ? 'Club profile unavailable' : 'Club profile not found'}</h1>
           <p className="profile-404-text">
-            The stellar coordinates you are attempting to trace do not correspond to any active ISAAC chapter in our dynamic registry.
+            {unavailable ? 'We couldn’t reach the live directory. Try the saved club listings for contact details.' : 'There’s no public profile at this address. Search by club name or campus instead.'}
           </p>
           <button className="profile-404-btn" onClick={handleReturn}>
-            RETURN TO ORBIT BOARD (CLUBS)
+            Find a club
           </button>
         </div>
       </div>
@@ -178,7 +191,6 @@ export default function ClubProfile({ username }: ClubProfileProps) {
     <div className="club-profile-page-container">
       {/* ──────────────── CLUB HEADER HERO AREA ──────────────── */}
       <div className="club-header-hero-wrapper">
-        {/* Banner image or fallback */}
         {/* Banner image or fallback */}
         {banner ? (
           <div 
@@ -210,7 +222,7 @@ export default function ClubProfile({ username }: ClubProfileProps) {
                 {logo ? (
                   <img 
                     src={logo} 
-                    alt="Club Logo" 
+                    alt={clubName + ' logo'}
                     className="club-avatar-img loaded" 
                     loading="lazy"
                   />

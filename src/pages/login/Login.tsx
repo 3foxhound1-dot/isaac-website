@@ -4,16 +4,29 @@ import { hashPassword, decryptData, verifyTOTPToken } from '../../utils/security
 import { sendEmailOtp, verifyEmailOtp } from '../../services/emailAuthService'
 import CodeSlots, { type CodeSlotsStatus } from '../../components/code-slots/CodeSlots'
 import Toast from '../../components/toast/Toast'
-import Logo3D from '../../components/logo-3d/Logo3D'
 import './Login.css'
+import { clubRegistrationUrl } from '../../forms'
 
 interface LoginProps {
   search?: string
 }
 
+function SignInHeader({ club }: { club: boolean }) {
+  return (
+    <div className="login-header">
+      <h1 className="login-title">Sign in</h1>
+      <nav className="login-accounts" aria-label="Account type">
+        <a href="/login?role=user" aria-current={!club ? 'page' : undefined}>Personal</a>
+        <a href="/login?role=club" aria-current={club ? 'page' : undefined}>Club</a>
+      </nav>
+    </div>
+  )
+}
+
 export default function Login({ search }: LoginProps = {}) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null)
   const [showForgotPassword, setShowForgotPassword] = useState(false)
@@ -426,7 +439,7 @@ export default function Login({ search }: LoginProps = {}) {
         setIsErrorShake(true)
         setTimeout(() => setIsErrorShake(false), 500)
         setToast({
-          message: 'This club is not registered, please register your club.',
+          message: 'We couldn’t find this club. Check the username or register your club.',
           type: 'error'
         })
         setIsLoading(false)
@@ -836,25 +849,34 @@ export default function Login({ search }: LoginProps = {}) {
   const isClubMode = currentRoll === 'club'
 
   return (
-    <div className="login-page-container">
-      <div className="login-cards-container single-card-view">
-        
+    <main className="login-page-container">
+      <figure className="login-landscape">
+        <picture>
+          <source media="(max-width: 760px)" srcSet="/images/programme/starry-night-small.webp" />
+          <img src="/images/programme/starry-night.webp" alt="" fetchPriority="high" />
+        </picture>
+        <figcaption>
+          <cite>The Starry Night</cite>
+          <span>Vincent van Gogh, 1889</span>
+        </figcaption>
+      </figure>
+      <div className="login-forms">
         {firstLoginClub ? (
           /* Card: Mandatory First-Access Setup */
-          <div className="login-glass-card">
+          <div className="login-panel">
             <div className="login-header">
-              <span className="first-login-badge">First-Access Security Protocol</span>
-              <h2 className="login-title">SET PERMANENT PASSWORD</h2>
+              <h1 className="login-title">Set your password</h1>
               <p className="login-subtitle">
                 Welcome, <strong>{firstLoginClub.club_name}</strong>.<br />
-                Please establish your permanent encrypted password to secure your account.
+                Choose a password for your club account.
               </p>
             </div>
 
             <form className="club-login-form" onSubmit={handleSetPermanentPassword}>
               <div className="input-group">
-                <label className="input-label">New Password</label>
+                <label className="input-label" htmlFor="first-password">New password</label>
                 <input
+                  id="first-password" name="first-password" autoComplete="new-password"
                   type="password"
                   className="login-input"
                   placeholder="Minimum 8 characters"
@@ -868,8 +890,9 @@ export default function Login({ search }: LoginProps = {}) {
               </div>
 
               <div className="input-group">
-                <label className="input-label">Confirm New Password</label>
+                <label className="input-label" htmlFor="first-confirm">Confirm new password</label>
                 <input
+                  id="first-confirm" name="first-confirm" autoComplete="new-password"
                   type="password"
                   className="login-input"
                   placeholder="Repeat new password"
@@ -882,13 +905,13 @@ export default function Login({ search }: LoginProps = {}) {
               </div>
 
               {permPassError && (
-                <div className="login-error-message">
+                <div role="alert" className="login-error-message">
                   <span>{permPassError}</span>
                 </div>
               )}
 
               <button type="submit" className="club-submit-btn" disabled={isSettingPermPass}>
-                {isSettingPermPass ? 'Updating Key...' : 'Save & Re-Login'}
+                {isSettingPermPass ? 'Saving…' : 'Save and sign in again'}
               </button>
 
               <button
@@ -908,24 +931,25 @@ export default function Login({ search }: LoginProps = {}) {
           </div>
         ) : showForgotPassword ? (
           /* Card: Forgot Password / Key Recovery */
-          <div className="login-glass-card">
+          <div className="login-panel">
             <div className="login-header">
-              <h2 className="login-title">RECOVER ACCESS KEY</h2>
+              <h1 className="login-title">Reset password</h1>
               <p className="login-subtitle">
-                {forgotStep === 'email' && 'Enter your registered club or representative email'}
-                {forgotStep === 'otp' && `Enter 6-digit code sent to ${forgotEmail}`}
-                {forgotStep === 'reset' && 'Create your new permanent encrypted password'}
+                {forgotStep === 'email' && 'Enter the email address registered to your club or its representative.'}
+                {forgotStep === 'otp' && `Enter the six-digit code sent to ${forgotEmail}`}
+                {forgotStep === 'reset' && 'Choose a new password for your club.'}
               </p>
             </div>
 
             {forgotStep === 'email' && (
               <form className="club-login-form" onSubmit={handleForgotSendOtp}>
                 <div className="input-group">
-                  <label className="input-label">Registered Email</label>
+                  <label className="input-label" htmlFor="recovery-email">Registered email</label>
                   <input
+                    id="recovery-email" name="recovery-email" autoComplete="email"
                     type="email"
                     className="login-input"
-                    placeholder="Official Club or Representative Email"
+                    placeholder="club@example.org"
                     value={forgotEmail}
                     onChange={(e) => {
                       setForgotEmail(e.target.value)
@@ -936,13 +960,13 @@ export default function Login({ search }: LoginProps = {}) {
                 </div>
 
                 {forgotError && (
-                  <div className="login-error-message">
+                  <div role="alert" className="login-error-message">
                     <span>{forgotError}</span>
                   </div>
                 )}
 
                 <button type="submit" className="club-submit-btn" disabled={isForgotLoading}>
-                  {isForgotLoading ? 'Sending Verification Code...' : 'Send Verification Code'}
+                  {isForgotLoading ? 'Sending Verification Code...' : 'Send verification code'}
                 </button>
 
                 <button
@@ -955,7 +979,7 @@ export default function Login({ search }: LoginProps = {}) {
                   }}
                   disabled={isForgotLoading}
                 >
-                  Back to Login
+                  Back to sign in
                 </button>
               </form>
             )}
@@ -963,8 +987,9 @@ export default function Login({ search }: LoginProps = {}) {
             {forgotStep === 'otp' && (
               <form className="club-login-form" onSubmit={handleForgotVerifyOtp}>
                 <div className="input-group">
-                  <label className="input-label">6-Digit Verification Code</label>
+                  <label className="input-label" htmlFor="recovery-code">Verification code</label>
                   <input
+                    id="recovery-code" name="recovery-code" autoComplete="one-time-code"
                     type="text"
                     maxLength={6}
                     pattern="\d*"
@@ -982,13 +1007,13 @@ export default function Login({ search }: LoginProps = {}) {
                 </div>
 
                 {forgotError && (
-                  <div className="login-error-message">
+                  <div role="alert" className="login-error-message">
                     <span>{forgotError}</span>
                   </div>
                 )}
 
                 <button type="submit" className="club-submit-btn" disabled={isForgotLoading || forgotOtp.length !== 6}>
-                  {isForgotLoading ? 'Verifying Code...' : 'Verify Code'}
+                  {isForgotLoading ? 'Verifying Code...' : 'Verify code'}
                 </button>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px' }}>
@@ -997,9 +1022,8 @@ export default function Login({ search }: LoginProps = {}) {
                     className="forgot-password-btn"
                     disabled={forgotCooldown > 0 || isForgotLoading}
                     onClick={() => handleForgotSendOtp()}
-                    style={{ padding: 0, background: 'none', border: 'none', fontSize: '11.5px', color: 'rgba(252,254,237,0.7)', cursor: 'pointer' }}
                   >
-                    {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : 'Resend Code'}
+                    {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : 'Resend code'}
                   </button>
                   <button
                     type="button"
@@ -1008,9 +1032,8 @@ export default function Login({ search }: LoginProps = {}) {
                       setForgotStep('email')
                       setForgotError('')
                     }}
-                    style={{ padding: 0, background: 'none', border: 'none', fontSize: '11.5px', color: 'rgba(252,254,237,0.7)', cursor: 'pointer' }}
                   >
-                    Change Email
+                    Change email
                   </button>
                 </div>
               </form>
@@ -1019,8 +1042,9 @@ export default function Login({ search }: LoginProps = {}) {
             {forgotStep === 'reset' && (
               <form className="club-login-form" onSubmit={handleForgotResetPassword}>
                 <div className="input-group">
-                  <label className="input-label">New Password</label>
+                  <label className="input-label" htmlFor="reset-password">New password</label>
                   <input
+                    id="reset-password" name="reset-password" autoComplete="new-password"
                     type="password"
                     className="login-input"
                     placeholder="Minimum 8 characters"
@@ -1034,8 +1058,9 @@ export default function Login({ search }: LoginProps = {}) {
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label">Confirm New Password</label>
+                  <label className="input-label" htmlFor="reset-confirm">Confirm new password</label>
                   <input
+                    id="reset-confirm" name="reset-confirm" autoComplete="new-password"
                     type="password"
                     className="login-input"
                     placeholder="Repeat new password"
@@ -1048,29 +1073,30 @@ export default function Login({ search }: LoginProps = {}) {
                 </div>
 
                 {forgotError && (
-                  <div className="login-error-message">
+                  <div role="alert" className="login-error-message">
                     <span>{forgotError}</span>
                   </div>
                 )}
 
                 <button type="submit" className="club-submit-btn" disabled={isForgotLoading}>
-                  {isForgotLoading ? 'Updating Access Key...' : 'Update Password & Sign In'}
+                  {isForgotLoading ? 'Saving…' : 'Update password'}
                 </button>
               </form>
             )}
           </div>
         ) : show2FAVerify ? (
           /* 2FA Verification Card (User & Club) */
-          <div className="login-glass-card">
+          <div className="login-panel">
             <div className="login-header">
-              <h2 className="login-title">AUTHENTICATOR 2FA</h2>
-              <p className="login-subtitle">Enter the 6-digit code from your authenticator app</p>
+              <h1 className="login-title">Verify your sign-in</h1>
+              <p className="login-subtitle">Enter the six-digit code from your authenticator app.</p>
             </div>
 
             <form className="club-login-form" onSubmit={handle2FAVerify}>
               <div className="input-group">
-                <label className="input-label">Verification Code</label>
+                <label className="input-label" htmlFor="authenticator-code">Verification code</label>
                 <input
+                  id="authenticator-code" name="authenticator-code" autoComplete="one-time-code"
                   type="text"
                   maxLength={6}
                   pattern="\d*"
@@ -1085,13 +1111,13 @@ export default function Login({ search }: LoginProps = {}) {
               </div>
 
               {error && (
-                <div className="login-error-message">
+                <div role="alert" className="login-error-message">
                   <span>{error}</span>
                 </div>
               )}
 
               <button type="submit" className="club-submit-btn" disabled={isLoading}>
-                {isLoading ? 'Verifying Code...' : 'Verify & Log In'}
+                {isLoading ? 'Verifying Code...' : 'Verify and sign in'}
               </button>
               <button
                 type="button"
@@ -1106,18 +1132,17 @@ export default function Login({ search }: LoginProps = {}) {
                 }}
                 disabled={isLoading}
               >
-                Cancel Verification
+                Cancel
               </button>
             </form>
           </div>
         ) : showUserEmailOtpVerify ? (
           /* Card: New User Email OTP Verification Gateway */
-          <div className="login-glass-card public-login">
+          <div className="login-panel">
             <div className="login-header">
-              <Logo3D className="login-logo" alt="ISAAC Logo" />
-              <h2 className="login-title">VERIFY EMAIL</h2>
+              <h1 className="login-title">Verify your email</h1>
               <p className="login-subtitle">
-                A 6-digit verification code was transmitted to<br />
+                Enter the six-digit code sent to<br />
                 <strong style={{ color: '#fcfeed' }}>{pendingNewUser?.email}</strong>
               </p>
             </div>
@@ -1137,7 +1162,7 @@ export default function Login({ search }: LoginProps = {}) {
               />
 
               {userOtpError && (
-                <div className="login-error-message" style={{ width: '100%', textAlign: 'center' }}>
+                <div role="alert" className="login-error-message" style={{ width: '100%', textAlign: 'center' }}>
                   <span>{userOtpError}</span>
                 </div>
               )}
@@ -1149,7 +1174,7 @@ export default function Login({ search }: LoginProps = {}) {
                 onClick={() => handleVerifyUserOtp(userOtpCode)}
                 disabled={userOtpCode.length !== 6 || isVerifyingUserOtp}
               >
-                {isVerifyingUserOtp ? 'Verifying Code...' : 'Verify & Continue to Onboarding'}
+                {isVerifyingUserOtp ? 'Verifying Code...' : 'Verify and continue'}
               </button>
 
               <div className="otp-actions-row">
@@ -1159,7 +1184,7 @@ export default function Login({ search }: LoginProps = {}) {
                   onClick={handleResendUserOtp}
                   disabled={userOtpCooldown > 0 || isSendingUserOtp}
                 >
-                  {userOtpCooldown > 0 ? `Resend code in ${userOtpCooldown}s` : 'Resend Code'}
+                  {userOtpCooldown > 0 ? `Resend code in ${userOtpCooldown}s` : 'Resend code'}
                 </button>
 
                 <button
@@ -1173,16 +1198,10 @@ export default function Login({ search }: LoginProps = {}) {
             </div>
           </div>
         ) : !isClubMode ? (
-          /* Card 1: Public Gateway (User Portal) */
-          <div className="login-glass-card public-login">
-            <div className="login-header">
-              <Logo3D className="login-logo" alt="ISAAC Logo" />
-              <h2 className="login-title">PUBLIC GATEWAY</h2>
-              <p className="login-subtitle">Connect with Google or GitHub credentials</p>
-            </div>
-
+          <div className="login-panel">
+            <SignInHeader club={false} />
             <div className="login-actions">
-              <button className="social-login-btn google" onClick={handleGoogleLogin}>
+              <button className="social-login-btn google" disabled={isLoading} onClick={handleGoogleLogin}>
                 <svg viewBox="0 0 24 24" width="18" height="18" className="social-icon">
                   <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
                   <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -1192,7 +1211,7 @@ export default function Login({ search }: LoginProps = {}) {
                 Continue with Google
               </button>
 
-              <button className="social-login-btn github" onClick={handleGithubLogin}>
+              <button className="social-login-btn github" disabled={isLoading} onClick={handleGithubLogin}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" className="social-icon">
                   <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/>
                 </svg>
@@ -1204,116 +1223,89 @@ export default function Login({ search }: LoginProps = {}) {
                 className="club-passkey-btn"
                 onClick={handleUserPasskeyLogin}
                 disabled={isLoading}
-                style={{ marginTop: '4px' }}
               >
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2.5" fill="none" className="passkey-btn-icon">
                   <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
                 </svg>
-                Sign in with Passkey
+                Use a passkey
               </button>
             </div>
           </div>
         ) : (
-          /* Card 2: Club Deck / Management Access */
-          <div className="login-glass-card club-login">
-            <div className="login-header">
-              <Logo3D className="login-logo" alt="ISAAC Logo" />
-              <h2 className="login-title">CLUB DECK</h2>
-              <p className="login-subtitle">Sign in with club management credentials</p>
-            </div>
-
-            {registrationNotice && (
-              <div style={{
-                background: 'rgba(34, 197, 94, 0.08)',
-                border: '1px solid rgba(34, 197, 94, 0.35)',
-                borderRadius: '6px',
-                padding: '12px 14px',
-                marginBottom: '16px',
-                color: '#fcfeed',
-                fontSize: '12.5px',
-                lineHeight: '1.5'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#4ade80', fontWeight: 'bold', marginBottom: '4px' }}>
-                  <span>✦</span>
-                  <span>CREDENTIALS TRANSMITTED</span>
-                </div>
-                <span>{registrationNotice}</span>
-              </div>
-            )}
-
+          <div className="login-panel">
+            <SignInHeader club />
+            {registrationNotice && <p className="login-notice" role="status">{registrationNotice}</p>}
             <form className="club-login-form" onSubmit={handleClubSubmit}>
               <div className="input-group">
-                <label className="input-label">Username</label>
+                <label className="input-label" htmlFor="club-username">Club username or email</label>
                 <input
+                  id="club-username" name="club-username" autoComplete="username"
                   type="text"
                   className={`login-input ${isErrorShake && (!username.trim() || clubUnregistered) ? 'shake-animation' : ''} ${clubUnregistered ? 'error-border' : ''}`}
-                  placeholder="Club Identifier"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value)
                     if (clubUnregistered) setClubUnregistered(false)
                   }}
-                  autoFocus
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label">Password</label>
-                <input
-                  type="password"
-                  className={`login-input ${isErrorShake && (!password.trim() || (!clubUnregistered && showForgotPassword)) ? 'shake-animation' : ''} ${(showForgotPassword || (toast && toast.type === 'error' && !clubUnregistered && username.trim())) ? 'error-border' : ''}`}
-                  placeholder="Access Key"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
+                <label className="input-label" htmlFor="club-password">Password</label>
+                <div className="login-password">
+                  <input
+                    id="club-password" name="club-password" autoComplete="current-password"
+                    type={showPassword ? 'text' : 'password'}
+                    className={`login-input ${isErrorShake && (!password.trim() || (!clubUnregistered && showForgotPassword)) ? 'shake-animation' : ''} ${(showForgotPassword || (toast && toast.type === 'error' && !clubUnregistered && username.trim())) ? 'error-border' : ''}`}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button type="button" aria-controls="club-password"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(visible => !visible)}>
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
               </div>
 
               {clubUnregistered && (
-                <div className="club-unregistered-alert">
+                <div className="club-unregistered-alert" role="alert">
                   <div className="club-unregistered-text">
-                    This club is not registered, please register your club.
+                    We couldn’t find this club. Check the username or register your club.
                   </div>
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', width: '100%', marginBottom: '4px' }}>
-                <button 
-                  type="button" 
-                  className="forgot-password-btn" 
+              <div className="login-recover">
+                <button
+                  type="button"
+                  className="forgot-password-btn"
                   onClick={() => {
+                    setShowPassword(false)
                     setShowForgotPassword(true)
                     setForgotStep('email')
                     setForgotEmail(username.includes('@') ? username : '')
                     setForgotError('')
                   }}
-                  style={{ padding: 0, background: 'none', border: 'none', color: 'rgba(252,254,237,0.75)', cursor: 'pointer', fontSize: '11.5px' }}
                 >
-                  Forgot Password?
+                  Forgot password?
                 </button>
               </div>
 
               <button type="submit" className="club-submit-btn" disabled={isLoading}>
-                {isLoading ? 'Signing In...' : 'Sign In'}
+                {isLoading ? 'Signing in…' : 'Sign in'}
               </button>
 
-              <div className="login-register-link-wrapper">
-                <button
-                  type="button"
-                  className="login-register-text-link"
-                  onClick={() => {
-                    window.history.pushState(null, '', '/onboarding?role=club')
-                    window.dispatchEvent(new PopStateEvent('popstate'))
-                  }}
-                  disabled={isLoading}
-                >
-                  Not registered yet? Register your club <span className="register-link-arrow">↗</span>
-                </button>
-              </div>
+              <a className="login-register-text-link" href={clubRegistrationUrl} target="_blank" rel="noopener noreferrer">
+                Register your club <span aria-hidden="true">↗</span>
+              </a>
             </form>
           </div>
         )}
-    </div>
-      
+      </div>
+
       {toast && (
         <Toast
           message={toast.message}
@@ -1321,6 +1313,6 @@ export default function Login({ search }: LoginProps = {}) {
           onClose={() => setToast(null)}
         />
       )}
-    </div>
+    </main>
   )
 }

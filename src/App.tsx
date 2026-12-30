@@ -1,18 +1,12 @@
-import { useRef, useState, useEffect } from 'react'
-import gsap from 'gsap'
+import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
 import Galaxy from './components/background/Galaxy'
 import Home from './pages/home/Home'
 import Navbar from './components/navbar/navbar'
 import Footer from './components/footer/footer'
-import Clubs from './pages/clubs/Clubs'
 import About from './pages/about/About'
-import Login from './pages/login/Login'
-import UserOnboarding from './pages/onboarding/UserOnboarding'
-import ClubOnboarding from './pages/onboarding/ClubOnboarding'
+import { clubRegistrationUrl } from './forms'
 import UserProfile from './pages/profile/UserProfile'
 import ClubProfile from './pages/club-profile/ClubProfile'
-import UserDashboard from './pages/dashboard/user/UserDashboard'
-import ClubDashboard from './pages/dashboard/club/ClubDashboard'
 import Events from './pages/events/Events'
 import Resources from './pages/resources/Resources'
 import Gallery from './pages/gallery/Gallery'
@@ -25,20 +19,55 @@ import Terms from './pages/terms/Terms'
 import CookieConsent from './components/cookie-consent/CookieConsent'
 import NotFound from './pages/not-found/NotFound'
 import ErrorBoundary from './components/error-boundary/ErrorBoundary'
-import Logo3D from './components/logo-3d/Logo3D'
 import { supabase } from './supabase'
 import { usePerformanceTier } from './hooks/usePerformanceTier'
 import { MediaViewerProvider, MediaViewerModal } from './components/media-viewer'
+import { LoadingProvider, AuroraSuspenseFallback } from './components/aurora-loader'
 import './App.css'
 
+const Clubs = lazy(() => import('./pages/clubs/Clubs'))
+const Login = lazy(() => import('./pages/login/Login'))
+const UserOnboarding = lazy(() => import('./pages/onboarding/UserOnboarding'))
+const UserDashboard = lazy(() => import('./pages/dashboard/user/UserDashboard'))
+const ClubDashboard = lazy(() => import('./pages/dashboard/club/ClubDashboard'))
+
+const INITIAL_LOAD_KEY = 'isaac_initial_load_done'
+
+function stripIntroSearch(search: string): string {
+  const params = new URLSearchParams(search)
+  params.delete('intro')
+  const next = params.toString()
+  return next ? `?${next}` : ''
+}
+
+function shouldShowInitialLoader(): boolean {
+  if (new URLSearchParams(window.location.search).has('intro')) {
+    return true
+  }
+  try {
+    return sessionStorage.getItem(INITIAL_LOAD_KEY) !== '1'
+  } catch {
+    return true
+  }
+}
+
 function App() {
-  const logoWrapperRef = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const welcomeRef = useRef<HTMLDivElement>(null)
+  const [initialLoaderVisible, setInitialLoaderVisible] = useState<boolean>(shouldShowInitialLoader)
+  const isIntroVisitRef = useRef<boolean>(new URLSearchParams(window.location.search).has('intro'))
 
   // Keep track of the current URL path for custom SPA routing
-  const [currentPath, setCurrentPath] = useState(() => window.location.pathname)
-  const [currentSearch, setCurrentSearch] = useState(() => window.location.search)
+  const [currentPath, setCurrentPath] = useState(() => {
+    if (window.location.pathname === '/' && !shouldShowInitialLoader()) {
+      return '/home'
+    }
+    return window.location.pathname
+  })
+  const [currentSearch, setCurrentSearch] = useState(() => {
+    if (window.location.pathname === '/' && !shouldShowInitialLoader()) {
+      return stripIntroSearch(window.location.search)
+    }
+    return window.location.search
+  })
   const perfTier = usePerformanceTier()
 
   // Check if currentPath is a dynamic user profile route
@@ -71,32 +100,127 @@ function App() {
   const profileUsername = getProfileUsername(currentPath)
   const clubProfileUsername = getClubProfileUsername(currentPath)
 
-  // Initialize stage from localStorage
-  const [stage, setStage] = useState<'hero' | 'welcome' | 'home'>(() => {
-    const path = window.location.pathname
-    const isSpecial = path === '/clubs' || 
-                      path === '/about' || 
-                      path === '/login' || 
-                      path === '/onboarding' || 
-                      path === '/dashboard' || 
-                      path === '/events' || 
-                      path === '/resources' || 
-                      path === '/gallery' || 
-                      path === '/publications' || 
-                      path === '/constellations' || 
-                      path === '/team' || 
-                      path === '/faq' || 
-                      path === '/privacy' || 
-                      path === '/terms' || 
-                      getProfileUsername(path) !== null ||
-                      getClubProfileUsername(path) !== null
-    if (isSpecial) return 'home'
-    
-    const savedStage = localStorage.getItem('isaac_stage')
-    if (savedStage === 'home') return 'home'
-    if (savedStage === 'welcome') return 'welcome'
-    return 'hero'
-  })
+  // Initial Aurora loading overlay lifecycle (cold tab visit on any route, or ?intro=1)
+  useEffect(() => {
+    if (!initialLoaderVisible) return
+
+    let cancelled = false
+    let minDone = false
+    let readyDone = false
+    let dismissed = false
+
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const minDelayMs = isIntroVisitRef.current
+      ? (prefersReduced ? 200 : 2000)
+      : (prefersReduced ? 150 : 1100)
+    const failsafeMs = 3500
+
+    let minTimerId: number | null = null
+    let failsafeTimerId: number | null = null
+    let loadHandler: (() => void) | null = null
+
+    const clearTimers = () => {
+      if (minTimerId !== null) {
+        window.clearTimeout(minTimerId)
+        minTimerId = null
+      }
+      if (failsafeTimerId !== null) {
+        window.clearTimeout(failsafeTimerId)
+        failsafeTimerId = null
+      }
+      if (loadHandler) {
+        window.removeEventListener('load', loadHandler)
+        loadHandler = null
+      }
+    }
+
+    const dismiss = () => {
+      if (cancelled || dismissed) return
+      dismissed = true
+      clearTimers()
+
+      try {
+        sessionStorage.setItem(INITIAL_LOAD_KEY, '1')
+      } catch {
+        // Ignore storage restrictions
+      }
+
+      const params = new URLSearchParams(window.location.search)
+      const hadIntro = params.has('intro')
+      const cleanedSearch = stripIntroSearch(window.location.search)
+      const currentPathname = window.location.pathname
+
+      if (currentPathname === '/') {
+        window.history.replaceState(null, '', '/home' + cleanedSearch + window.location.hash)
+        setCurrentPath('/home')
+        setCurrentSearch(cleanedSearch)
+      } else if (hadIntro) {
+        window.history.replaceState(null, '', currentPathname + cleanedSearch + window.location.hash)
+        setCurrentSearch(cleanedSearch)
+      }
+
+      setInitialLoaderVisible(false)
+    }
+
+    const tryDismiss = () => {
+      if (minDone && readyDone) {
+        dismiss()
+      }
+    }
+
+    const markReady = () => {
+      if (cancelled || readyDone) return
+      const fontsReady = document.fonts?.ready
+      if (fontsReady && typeof fontsReady.then === 'function') {
+        fontsReady.then(
+          () => {
+            if (cancelled) return
+            readyDone = true
+            tryDismiss()
+          },
+          () => {
+            if (cancelled) return
+            readyDone = true
+            tryDismiss()
+          },
+        )
+      } else {
+        readyDone = true
+        tryDismiss()
+      }
+    }
+
+    loadHandler = markReady
+
+    minTimerId = window.setTimeout(() => {
+      minTimerId = null
+      minDone = true
+      tryDismiss()
+    }, minDelayMs)
+
+    failsafeTimerId = window.setTimeout(() => {
+      failsafeTimerId = null
+      dismiss()
+    }, failsafeMs)
+
+    if (document.readyState === 'complete') {
+      markReady()
+    } else {
+      window.addEventListener('load', loadHandler, { once: true })
+    }
+
+    return () => {
+      cancelled = true
+      clearTimers()
+    }
+  }, [initialLoaderVisible])
+
+  const handleInitialLoaderExited = useCallback(() => {
+    isIntroVisitRef.current = false
+  }, [])
 
   // Redirect bare /resources or /constellations if entered directly
   useEffect(() => {
@@ -137,7 +261,8 @@ function App() {
     const handleLinkClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement
       const anchor = target.closest('a')
-      if (anchor && anchor.href) {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return
+      if (anchor && anchor.href && !anchor.target && !anchor.hasAttribute('download')) {
         const url = new URL(anchor.href)
         if (url.origin === window.location.origin) {
           const path = url.pathname
@@ -177,14 +302,13 @@ function App() {
               window.history.pushState(null, '', targetPath + targetSearch + url.hash)
               setCurrentPath(targetPath)
               setCurrentSearch(targetSearch)
-              setStage('home')
               window.scrollTo(0, 0)
 
               // If there's a hash, scroll to it
               if (url.hash) {
                 setTimeout(() => {
-                  const el = document.querySelector(url.hash)
-                  if (el) el.scrollIntoView({ behavior: 'smooth' })
+                  const el = document.getElementById(url.hash.slice(1))
+                  if (el) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
                 }, 100)
               }
             }
@@ -229,8 +353,6 @@ function App() {
 
   // Route protections and redirection logic
   useEffect(() => {
-    if (stage !== 'home') return
-
     const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
     const isOnboarded = localStorage.getItem('isaac_onboarded') === 'true'
     const role = localStorage.getItem('isaac_role') || ''
@@ -240,7 +362,7 @@ function App() {
     const currentClubHandle = getClubProfileUsername(currentPath)
     const isClubDashPath = currentClubHandle !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
 
-    // Strict Rule: If club is logged in, they can NEVER access user login, user onboarding, or club onboarding!
+    // Signed-in club admins go straight to their dashboard.
     if (isLoggedIn && isClub && (currentPath === '/login' || currentPath === '/onboarding')) {
       const target = `/club/${clubUser}?dashboard=true`
       window.history.replaceState(null, '', target)
@@ -269,18 +391,20 @@ function App() {
     }
 
     const onboardingRole = new URLSearchParams(currentSearch || window.location.search).get('role')
-    const isValidOnboardingRole = onboardingRole === 'user' || onboardingRole === 'club'
+    if (currentPath === '/onboarding' && onboardingRole === 'club') {
+      window.location.replace(clubRegistrationUrl)
+      return
+    }
 
     if (currentPath === '/dashboard' || isProfilePath) {
       if (!isLoggedIn) {
-        window.history.pushState(null, '', '/login')
+        window.history.replaceState(null, '', '/login')
         setCurrentPath('/login')
         setCurrentSearch('')
-      } else if (!isOnboarded) {
-        const targetOnboarding = isClub ? '/onboarding?role=club' : '/onboarding?role=user'
-        window.history.pushState(null, '', targetOnboarding)
+      } else if (!isOnboarded && !isClub) {
+        window.history.replaceState(null, '', '/onboarding?role=user')
         setCurrentPath('/onboarding')
-        setCurrentSearch(isClub ? '?role=club' : '?role=user')
+        setCurrentSearch('?role=user')
       } else if (currentPath === '/dashboard' && !isClub) {
         const params = new URLSearchParams(window.location.search)
         if (!params.has('role')) {
@@ -288,70 +412,21 @@ function App() {
           setCurrentSearch('?role=user')
         }
       }
-    } else if (currentPath === '/onboarding') {
-      if (isValidOnboardingRole && isLoggedIn && isOnboarded) {
-        if (isClub) {
-          window.history.pushState(null, '', `/club/${clubUser}?dashboard=true`)
-          setCurrentPath(`/club/${clubUser}`)
-          setCurrentSearch('?dashboard=true')
-        } else {
-          window.history.pushState(null, '', `/dashboard?role=user`)
-          setCurrentPath('/dashboard')
-          setCurrentSearch('?role=user')
-        }
-      }
-    } else if (currentPath === '/login') {
-      if (isLoggedIn) {
-        if (isClub) {
-          if (isOnboarded) {
-            window.history.pushState(null, '', `/club/${clubUser}?dashboard=true`)
-            setCurrentPath(`/club/${clubUser}`)
-            setCurrentSearch('?dashboard=true')
-          } else {
-            window.history.pushState(null, '', `/onboarding?role=club`)
-            setCurrentPath('/onboarding')
-            setCurrentSearch('?role=club')
-          }
-        } else {
-          if (isOnboarded) {
-            window.history.pushState(null, '', `/dashboard?role=user`)
-            setCurrentPath('/dashboard')
-            setCurrentSearch('?role=user')
-          } else {
-            window.history.pushState(null, '', `/onboarding?role=user`)
-            setCurrentPath('/onboarding')
-            setCurrentSearch('?role=user')
-          }
-        }
-      }
+    } else if (isLoggedIn && (currentPath === '/login' ||
+      (currentPath === '/onboarding' && onboardingRole === 'user' && isOnboarded))) {
+      const path = isOnboarded ? '/dashboard' : '/onboarding'
+      window.history.pushState(null, '', path + '?role=user')
+      setCurrentPath(path)
+      setCurrentSearch('?role=user')
     }
-  }, [currentPath, currentSearch, stage])
+  }, [currentPath, currentSearch])
 
-  // Keep URL synchronized to /home if in the home stage and not on special pages
   useEffect(() => {
-    const path = window.location.pathname
-    const isSpecial = path === '/clubs' || 
-                      path === '/about' || 
-                      path === '/login' || 
-                      path === '/onboarding' || 
-                      path === '/dashboard' || 
-                      path === '/events' || 
-                      path === '/resources' || 
-                      path === '/gallery' || 
-                      path === '/publications' || 
-                      path === '/constellations' || 
-                      path === '/team' || 
-                      path === '/faq' || 
-                      path === '/privacy' || 
-                      path === '/terms' || 
-                      getProfileUsername(path) !== null ||
-                      getClubProfileUsername(path) !== null
-                      
-    if (stage === 'home' && !isSpecial) {
-      window.history.pushState(null, '', '/home')
-      setCurrentPath('/home')
+    if (!initialLoaderVisible && window.location.pathname === '/') {
+      const cleanedSearch = stripIntroSearch(window.location.search)
+      window.history.replaceState(null, '', '/home' + cleanedSearch + window.location.hash)
     }
-  }, [stage])
+  }, [initialLoaderVisible])
 
   // Dynamic SEO metadata per route: Title (Item 10), Meta Description (Item 11), Canonical URI (Item 14)
   useEffect(() => {
@@ -370,16 +445,16 @@ function App() {
         description: 'Indian Synergy of Astronomy & Astrophysics Clubs (ISAAC) — a nationwide network connecting student observatories, astronomy societies, open research pipelines, and dark-sky expeditions across India.'
       },
       '/about': {
-        title: 'About ISAAC | Observational Synergy & Mission',
-        description: 'Discover ISAAC’s mission to unite collegiate astronomy clubs, student researchers, and amateur observatories across India into a shared scientific ecosystem.'
+        title: 'ISAAC Mission Log | About ISAAC',
+        description: 'How students built a network of astronomy and astrophysics clubs across India, from the first invitation to observations of Venus from nine campuses.'
       },
       '/clubs': {
-        title: 'Clubs & Chapters Directory | ISAAC',
-        description: 'Explore collegiate astronomy and astrophysics chapters across 28 states and Union Territories in India. Connect with campus observatories and student leaders.'
+        title: 'Member clubs | ISAAC',
+        description: 'Find student astronomy clubs across India by city, state or institution. Explore the map or register your club with ISAAC.'
       },
       '/events': {
-        title: 'Astronomical Expeditions & Star Parties | ISAAC',
-        description: 'Participate in national star parties, Hanle dark-sky expeditions, eclipse chase missions, telescope workshops, and astrophysics symposia.'
+        title: 'Events | ISAAC',
+        description: 'Browse talks, workshops and observing sessions from ISAAC and astronomy clubs across India. Search by event, speaker or year.'
       },
       '/resources': {
         title: 'Open Science Archives & Tooling | ISAAC',
@@ -387,15 +462,15 @@ function App() {
       },
       '/gallery': {
         title: 'Astrophotography Gallery | ISAAC',
-        description: 'High-resolution deep-sky exposures, planetary transits, and nightscape astrophotography captured by students across Indian observatories.'
+        description: 'Explore photographs of the Moon, planets, nebulae and the Milky Way, and join the ISAAC Astrophotography Forum.'
       },
       '/constellations': {
         title: 'Interactive Constellations & Sky Map | ISAAC',
         description: 'Interactive celestial sphere and star charts mapping stellar coordinates, Indian sky lore, and deep-sky observation targets.'
       },
       '/team': {
-        title: 'Coordination Council & Scientific Leads | ISAAC',
-        description: 'Meet the student coordinators, research advisors, and technical architects powering the ISAAC national network.'
+        title: 'The team | ISAAC',
+        description: 'Meet the student teams coordinating ISAAC across astronomy clubs in India.'
       },
       '/publications': {
         title: 'Research Publications & Bulletins | ISAAC',
@@ -403,19 +478,19 @@ function App() {
       },
       '/faq': {
         title: 'Frequently Asked Questions (FAQ) | ISAAC',
-        description: 'Everything you need to know about joining ISAAC, affiliating college clubs, dark-sky expeditions, open science resources, and membership.'
+        description: 'Find a campus astronomy club, register your club, explore events or share your astrophotography with ISAAC.'
       },
       '/privacy': {
-        title: 'Privacy Policy & Data Telemetry | ISAAC',
-        description: 'Read ISAAC’s data protection practices, student privacy safeguards, minimal telemetry policies, and security commitments.'
+        title: 'Privacy policy | ISAAC',
+        description: 'How the directory, newsletter and accounts use information, and how to contact ISAAC about your data.'
       },
       '/terms': {
         title: 'Terms of Service & Community Code | ISAAC',
         description: 'Review the rules, academic conduct standards, open science licensing, and dark-sky safety protocols for ISAAC chapters and members.'
       },
       '/login': {
-        title: 'Member & Chapter Portal | ISAAC',
-        description: 'Access the ISAAC student dashboard or club management portal to coordinate expeditions, log observations, and manage chapter profiles.'
+        title: 'Sign in | ISAAC',
+        description: 'Sign in to your ISAAC account or manage your astronomy club.'
       },
       '/onboarding': {
         title: 'Member Onboarding | ISAAC',
@@ -430,7 +505,7 @@ function App() {
     const isCurrentClubDashboard = clubProfileUsername !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
     const currentMeta = routeMeta[currentPath] || {
       title: profileUsername 
-        ? `@${profileUsername} | ISAAC Astronomer` 
+          ? 'Profile | ISAAC'
         : clubProfileUsername 
           ? (isCurrentClubDashboard ? `${clubProfileUsername.toUpperCase()} Club Dashboard | ISAAC` : `${clubProfileUsername.toUpperCase()} Chapter | ISAAC`)
           : 'ISAAC — Indian Synergy of Astronomy & Astrophysics Clubs',
@@ -487,65 +562,9 @@ function App() {
     if (ogUrl) ogUrl.setAttribute('content', canonicalHref)
     const twUrl = document.querySelector('meta[name="twitter:url"]')
     if (twUrl) twUrl.setAttribute('content', canonicalHref)
-  }, [currentPath, profileUsername, clubProfileUsername])
+  }, [currentPath, currentSearch, profileUsername, clubProfileUsername])
 
-  const handleDiveIn = () => {
-    const tl = gsap.timeline()
-
-    // 1. Fade out the button and the logo wrapper together
-    tl.to(buttonRef.current, {
-      opacity: 0,
-      scale: 0.8,
-      duration: 0.4,
-      ease: 'power2.out',
-      pointerEvents: 'none'
-    })
-    .to(logoWrapperRef.current, {
-      opacity: 0,
-      duration: 0.8,
-      ease: 'power2.out',
-      pointerEvents: 'none'
-    }, 0)
-
-    // 2. Fade in the welcome container smoothly after logo fades out
-    tl.to(welcomeRef.current, {
-      opacity: 1,
-      duration: 1.2,
-      ease: 'power2.out',
-      pointerEvents: 'auto',
-      onComplete: () => {
-        setStage('welcome')
-        localStorage.setItem('isaac_stage', 'welcome')
-      }
-    }, '+=0.1')
-  }
-
-  const handleKickoff = () => {
-    // Fade out welcome section, then transition to main home page
-    gsap.to(welcomeRef.current, {
-      opacity: 0,
-      duration: 0.8,
-      ease: 'power2.out',
-      pointerEvents: 'none',
-      onComplete: () => {
-        setStage('home')
-        localStorage.setItem('isaac_stage', 'home')
-      }
-    })
-  }
-
-
-
-  const handleOnboardingComplete = (username: string) => {
-    const role = localStorage.getItem('isaac_role') || ''
-    if (role === 'Club Admin') {
-      const path = `/club/${username}`
-      const search = '?dashboard=true'
-      window.history.pushState(null, '', path + search)
-      setCurrentPath(path)
-      setCurrentSearch(search)
-      return
-    }
+  const handleOnboardingComplete = () => {
     const path = '/dashboard'
     const search = '?role=user'
     window.history.pushState(null, '', path + search)
@@ -576,61 +595,25 @@ function App() {
   const currentResourceType = new URLSearchParams(currentSearch || window.location.search).get('type')
   const isConstellations = (currentPath === '/resources' && currentResourceType === 'constellations') || currentPath === '/constellations'
   const isClubDashboard = clubProfileUsername !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
+  const isHome = currentPath === '/home' || currentPath === '/'
   const isDashboardActive = currentPath === '/dashboard' || isClubDashboard
+  const routeKey = `${isHome ? '/home' : currentPath}${stripIntroSearch(currentSearch)}`
 
   return (
+    <LoadingProvider
+      forceVisible={initialLoaderVisible}
+      forceLabel="Loading"
+      onForceExited={handleInitialLoaderExited}
+    >
     <MediaViewerProvider>
-      <div className={`app-container ${stage === 'home' ? 'home-active' : ''} ${isConstellations ? 'constellations-active' : ''} ${isDashboardActive ? 'dashboard-active' : ''} perf-${perfTier}`}>
-      {/* 1. Hero Section Layer - Render only if stage is hero */}
-      {stage === 'hero' && (
-        <section className="hero-section">
-          <div className="hero-logo-container">
-            <div ref={logoWrapperRef} className="logo-wrapper">
-              <img
-                src="/images/ISAAC-Hero.webp"
-                alt="ISAAC Logo"
-                className="hero-logo"
-                draggable={false}
-              />
-              <button
-                ref={buttonRef}
-                className="dive-in-btn"
-                onClick={handleDiveIn}
-              >
-                Dive In
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 2. Welcome Section Layer - Render if stage is hero or welcome */}
-      {(stage === 'hero' || stage === 'welcome') && (
-        <section className={stage === 'welcome' ? 'welcome-section-flow' : 'welcome-section-container'}>
-          <div 
-            ref={welcomeRef} 
-            className="welcome-container" 
-            style={stage === 'welcome' ? { opacity: 1 } : { opacity: 0, pointerEvents: 'none' }}
-          >
-            <h2 className="welcome-title">
-              Welcome to <Logo3D className="welcome-title-logo" alt="ISAAC Logo" />
-            </h2>
-            <p className="welcome-subtitle">Indian Synergy of Astronomy & Astrophysics Clubs</p>
-            <p className="welcome-text">
-              A unified platform connecting astronomy clubs, students, educators, and researchers across India. ISAAC empowers collaboration through shared knowledge, national events, open resources, and opportunities that inspire the next generation of space explorers.
-            </p>
-            <button className="kickoff-btn" onClick={handleKickoff}>
-              Kickoff <span className="kickoff-arrow">↗</span>
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* 3. Main Home/Clubs Page Section - Render when stage is home */}
-      {stage === 'home' && (
-        <>
-          <Navbar currentPath={currentPath} currentSearch={currentSearch} />
-          <div key={currentPath + currentSearch} className="route-transition-wrapper">
+      <div
+        data-page={currentPath}
+        aria-busy={initialLoaderVisible || undefined}
+        className={`app-container home-active ${isConstellations ? 'constellations-active' : ''} ${isDashboardActive ? 'dashboard-active' : ''} perf-${perfTier}`}
+      >
+        <Navbar currentPath={currentPath} currentSearch={currentSearch} />
+        <div key={routeKey} className="route-transition-wrapper">
+          <Suspense fallback={<AuroraSuspenseFallback label="Loading page" />}>
             {currentPath === '/clubs' && (
               <div className="clubs-route-layout">
                 <Clubs />
@@ -732,9 +715,8 @@ function App() {
               }
 
               const role = new URLSearchParams(currentSearch || window.location.search).get('role')
-              const isValidRole = role === 'user' || role === 'club'
-
-              if (!isValidRole) {
+              if (role === 'club') return null
+              if (role !== 'user') {
                 return (
                   <div className="not-found-route-layout">
                     <NotFound />
@@ -743,14 +725,9 @@ function App() {
                 )
               }
 
-              const currentRole = new URLSearchParams(currentSearch || window.location.search).get('role')
               return (
                 <div className="onboarding-route-layout">
-                  {currentRole === 'club' ? (
-                    <ClubOnboarding onComplete={handleOnboardingComplete} />
-                  ) : (
-                    <UserOnboarding onComplete={handleOnboardingComplete} />
-                  )}
+                  <UserOnboarding onComplete={handleOnboardingComplete} />
                   <Footer />
                 </div>
               )
@@ -761,12 +738,7 @@ function App() {
               const role = localStorage.getItem('isaac_role') || ''
               const username = localStorage.getItem('isaac_username') || ''
               
-              let isClub = false
-              if (queryRole) {
-                isClub = queryRole === 'club'
-              } else {
-                isClub = role === 'Club Admin' || username.startsWith('club_')
-              }
+              const isClub = queryRole ? queryRole === 'club' : role === 'Club Admin' || username.startsWith('club_')
 
               return (
                 <div className="dashboard-route-layout">
@@ -832,11 +804,10 @@ function App() {
                  <Footer />
                </div>
              )}
-          </div>
-        </>
-      )}
+          </Suspense>
+        </div>
 
-      {!isDashboardActive && (
+      {!isDashboardActive && !isHome && !['/about', '/events', '/login', '/clubs', '/team', '/faq', '/privacy', '/terms'].includes(currentPath) && (
         <div className="background-wrapper">
           <Galaxy
             mouseRepulsion={false}
@@ -854,10 +825,11 @@ function App() {
           />
         </div>
       )}
-      <CookieConsent />
+      {!isHome && currentPath !== '/clubs' && <CookieConsent />}
       <MediaViewerModal />
     </div>
     </MediaViewerProvider>
+    </LoadingProvider>
   )
 }
 

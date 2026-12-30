@@ -1,13 +1,29 @@
-import React, { useState } from 'react'
-import Logo3D from '../logo-3d/Logo3D'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import SpecularButton from '../specular-button/SpecularButton'
 import { supabase } from '../../supabase'
 import './footer.css'
+
+const Logo3D = lazy(() => import('../logo-3d/Logo3D'))
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Footer() {
   const currentYear = new Date().getFullYear()
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
+  const logoSlot = useRef<HTMLDivElement>(null)
+  const [nearFooter, setNearFooter] = useState(false)
+  useEffect(() => {
+    if (!logoSlot.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNearFooter(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '420px' })
+    observer.observe(logoSlot.current)
+    return () => observer.disconnect()
+  }, [])
 
   const handleClubClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
@@ -18,7 +34,6 @@ export default function Footer() {
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanEmail = email.trim().toLowerCase()
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRegex.test(cleanEmail)) {
       setStatus('error')
       setMessage('Please enter a valid email address.')
@@ -41,13 +56,11 @@ export default function Footer() {
       if (error) throw error
 
       setStatus('success')
-      setMessage('Clear skies! You have been subscribed to the ISAAC Dispatch.')
+      setMessage('You’re subscribed to Echoes in the Void.')
       setEmail('')
-    } catch (err) {
-      console.warn('Newsletter subscription saved locally:', err)
-      setStatus('success')
-      setMessage('Clear skies! You have been subscribed to the ISAAC Dispatch.')
-      setEmail('')
+    } catch {
+      setStatus('error')
+      setMessage('We couldn’t save your subscription. Please try again.')
     }
   }
 
@@ -56,14 +69,31 @@ export default function Footer() {
       <div className="footer-container">
         {/* Newsletter Subscription Row */}
         <div className="footer-newsletter-wrap">
+          <figure className="footer-newsletter-issue">
+            <div className="footer-newsletter-cover-frame">
+              <img
+                src="/images/newsletter/echoes-issue-1-cover.webp"
+                alt="Cover of Echoes in the Void, ISAAC Newsletter Issue 1 (April 2026), featuring golden Saturn against a starry sky, Ursa Major and Cygnus constellations, and the Hubble Space Telescope."
+                width={520}
+                height={736}
+                loading="lazy"
+                decoding="async"
+                className="footer-newsletter-cover"
+              />
+            </div>
+            <figcaption className="footer-newsletter-caption">
+              Issue 1 · April 2026
+            </figcaption>
+          </figure>
+
           <div className="footer-newsletter-copy">
             <div className="footer-newsletter-tag">
               <span className="footer-newsletter-dash" />
-              <span>COSMIC DISPATCH</span>
+              <span>Echoes in the Void</span>
             </div>
-            <h3 className="footer-newsletter-title">SUBSCRIBE TO THE NEWSLETTER</h3>
+            <h3 className="footer-newsletter-title">Subscribe to the newsletter</h3>
             <p className="footer-newsletter-desc">
-              Get national star party alerts, observational telemetry, eclipse expedition bulletins, and astrophysics research delivered directly to your inbox.
+              Read articles, observing reports and news from ISAAC clubs across India.
             </p>
           </div>
 
@@ -83,12 +113,31 @@ export default function Footer() {
                 className={`footer-newsletter-input ${status === 'error' ? 'has-error' : ''}`}
                 disabled={status === 'loading' || status === 'success'}
                 aria-label="Email address for newsletter"
+                autoComplete="email"
+                aria-invalid={status === 'error' && !emailRegex.test(email.trim())}
+                aria-describedby="newsletter-status"
                 required
               />
-              <button
+              <SpecularButton
                 type="submit"
-                className={`footer-newsletter-submit-btn ${status}`}
+                className={`footer-newsletter-submit-btn footer-newsletter-specular ${status}`}
                 disabled={status === 'loading' || status === 'success'}
+                size="sm"
+                radius={6}
+                tint={status === 'success' ? '#22c55e' : '#fcfeed'}
+                tintOpacity={status === 'success' ? 0.14 : status === 'loading' ? 0.03 : 0.08}
+                blur={8}
+                textColor={status === 'success' ? '#4ade80' : status === 'loading' ? 'rgba(252, 254, 237, 0.6)' : '#fcfeed'}
+                lineColor={status === 'success' ? '#4ade80' : '#f6d7a2'}
+                baseColor={status === 'success' ? '#22c55e' : '#635f56'}
+                intensity={status === 'loading' ? 0.5 : 1.1}
+                idleIntensity={0.42}
+                shineSize={12}
+                shineFade={36}
+                thickness={1.25}
+                glow={1}
+                followMouse
+                proximity={240}
               >
                 {status === 'loading' ? (
                   <span>TRANSMITTING...</span>
@@ -100,13 +149,11 @@ export default function Footer() {
                     <span className="footer-btn-arrow">↗</span>
                   </>
                 )}
-              </button>
+              </SpecularButton>
             </div>
-            {message && (
-              <p className={`footer-newsletter-status ${status}`}>
-                {message}
-              </p>
-            )}
+            <div id="newsletter-status" role="status">
+              {message && <p className={`footer-newsletter-status ${status}`}>{message}</p>}
+            </div>
           </form>
         </div>
 
@@ -114,19 +161,14 @@ export default function Footer() {
         <div className="footer-top-grid">
           {/* Column 1: Organization & Identity */}
           <div className="footer-col footer-col-identity">
-            <div className="footer-col-logo-wrap">
-              <Logo3D className="footer-logo-3d" alt="ISAAC Logo" />
+            <div className="footer-col-logo-wrap" ref={logoSlot} style={{ minHeight: 124 }}>
+              {nearFooter && <Suspense fallback={null}>
+                <Logo3D className="footer-logo-3d" alt="ISAAC Logo" />
+              </Suspense>}
             </div>
             <p className="footer-org-desc">
-              Indian Synergy of Astronomy &amp; Astrophysics Clubs. A nationwide federation uniting
-              student observatories, astronomy societies, researchers, and stargazers across
-              India into an interconnected cosmic ecosystem.
+              The Indian Synergy of Astronomy and Astrophysics Clubs is a student-led network of astronomy clubs across India.
             </p>
-            <div className="footer-col-extra">
-              <span>National Astronomy Network</span>
-              <span>Hubs Across 28 States &amp; UTs</span>
-              <span>Ladakh • Hanle • Nationwide</span>
-            </div>
           </div>
 
           {/* Column 2: Navigation Directory */}
@@ -160,13 +202,13 @@ export default function Footer() {
               </div>
 
               <div className="footer-social-block">
-                <a href="https://instagram.com/isaac" target="_blank" rel="noopener noreferrer" className="footer-link">
+                <a href="https://www.instagram.com/isaac.astro.india/" target="_blank" rel="noopener noreferrer" className="footer-link">
                   Instagram
                 </a>
                 <a href="https://linkedin.com/company/isaac" target="_blank" rel="noopener noreferrer" className="footer-link">
                   LinkedIn
                 </a>
-                <a href="https://youtube.com/@isaac" target="_blank" rel="noopener noreferrer" className="footer-link">
+                <a href="https://www.youtube.com/@ISAACAstroIndia" target="_blank" rel="noopener noreferrer" className="footer-link">
                   YouTube
                 </a>
                 <a href="https://x.com/isaac" target="_blank" rel="noopener noreferrer" className="footer-link">

@@ -1,3 +1,4 @@
+import { eventId, schedule, type Programme } from '../../events/programme'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../../../supabase'
 import Toast, { type ToastType } from '../../../components/toast/Toast'
@@ -64,42 +65,12 @@ interface ExtractedTheme {
   brightestX: number
 }
 
-// ---------- Mock Data (will come from Supabase later) ----------
-
-const ANNOUNCEMENTS = [
-  '🔭 National Star Party registrations now open — Hanle, Ladakh — Oct 12-14',
-  '📰 ISAAC Winter Newsletter Vol.2 published — Read now in Publications',
-  '🏆 Inter-Club Astrophotography Challenge results are out!',
-  '🌑 Partial Lunar Eclipse watch party — Dec 28, 2026 — Register on Events page',
-  '✦ New member clubs from Karnataka and Tamil Nadu — Welcome aboard!',
-]
-
-const UPCOMING_EVENTS = [
-  {
-    id: 1,
-    title: 'National Star Party',
-    date: 'Oct 12 – 14, 2026',
-    location: 'Hanle, Ladakh',
-    type: 'In-Person',
-    status: 'open',
-  },
-  {
-    id: 2,
-    title: 'Astrophotography Masterclass',
-    date: 'Nov 14, 2026',
-    location: 'Virtual Session',
-    type: 'Online',
-    status: 'open',
-  },
-  {
-    id: 3,
-    title: 'Lunar Eclipse Watch Party',
-    date: 'Dec 28, 2026',
-    location: 'Pan-India',
-    type: 'Hybrid',
-    status: 'upcoming',
-  },
-]
+const dateLabel = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+function eventDate({ date, endDay }: Programme) {
+  const first = new Date(date + 'T00:00:00+05:30')
+  const last = endDay ? new Date(date.slice(0, 8) + String(endDay).padStart(2, '0') + 'T00:00:00+05:30') : first
+  return dateLabel.formatRange(first, last)
+}
 
 const TRIVIA_FACTS = [
   { emoji: '🪐', fact: 'Saturn\'s rings are mostly made of ice particles ranging from tiny grains to chunks as big as houses.' },
@@ -110,42 +81,6 @@ const TRIVIA_FACTS = [
   { emoji: '🌑', fact: 'There are more stars in the observable universe than grains of sand on all of Earth\'s beaches.' },
   { emoji: '🛸', fact: 'Voyager 1, launched in 1977, is the farthest human-made object from Earth at over 24 billion km away.' },
   { emoji: '🌕', fact: 'The Moon is slowly drifting away from Earth at a rate of about 3.8 cm per year.' },
-]
-
-const LATEST_NEWS = [
-  {
-    id: 1,
-    title: 'ISAAC partners with ISRO for Student Outreach Programme',
-    date: 'Aug 05, 2026',
-    category: 'Partnership',
-  },
-  {
-    id: 2,
-    title: 'New telescope allocation programme for member clubs',
-    date: 'Jul 28, 2026',
-    category: 'Resources',
-  },
-  {
-    id: 3,
-    title: 'Call for papers — ISAAC Annual Research Journal 2027',
-    date: 'Jul 15, 2026',
-    category: 'Publication',
-  },
-  {
-    id: 4,
-    title: '5 Indian clubs selected for IAU collaboration project',
-    date: 'Jul 02, 2026',
-    category: 'Achievement',
-  },
-]
-
-const BADGES = [
-  { id: 'explorer', symbol: '🔭', title: 'Explorer', desc: 'Joined ISAAC community', unlocked: true },
-  { id: 'stargazer', symbol: '⭐', title: 'Stargazer', desc: 'Attended first event', unlocked: true },
-  { id: 'observer', symbol: '🌙', title: 'Night Observer', desc: 'Participated in a star party', unlocked: false },
-  { id: 'contributor', symbol: '📝', title: 'Contributor', desc: 'Submitted an article or photo', unlocked: false },
-  { id: 'navigator', symbol: '🧭', title: 'Navigator', desc: 'Attended 5+ events', unlocked: false },
-  { id: 'luminary', symbol: '💫', title: 'Luminary', desc: 'Outstanding community contribution', unlocked: false },
 ]
 
 interface BannerPreset {
@@ -166,6 +101,8 @@ const BANNER_PRESETS: BannerPreset[] = [
 // ---------- Component ----------
 
 export default function UserDashboard({ onSignOut }: UserDashboardProps) {
+  const { upcoming, past } = schedule()
+  const announcements = [...upcoming, ...past].slice(0, 4).map(event => event.title + ' · ' + eventDate(event))
   const [activeTab, setActiveTab] = useState('profile')
   const [showSettings, setShowSettings] = useState(false)
   const [showSearchOverlay, setShowSearchOverlay] = useState(false)
@@ -1764,11 +1701,11 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
               </svg>
-              <span>LIVE</span>
+              <span>Events</span>
             </div>
             <div className="ticker-track-wrapper">
               <div className="ticker-track" ref={tickerRef}>
-                {[...ANNOUNCEMENTS, ...ANNOUNCEMENTS].map((text, i) => (
+                {[...announcements, ...announcements].map((text, i) => (
                   <span key={i} className="ticker-item">{text}</span>
                 ))}
               </div>
@@ -1779,26 +1716,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           <div className="dashboard-greeting-row">
             <div className="greeting-text">
               <h2 className="greeting-title">{getGreeting()}, {editFirstName || (fullName ? fullName.split(' ')[0] : 'Stargazer')}</h2>
-              <p className="greeting-subtitle">Here's what's happening in your ISAAC universe.</p>
-            </div>
-          </div>
-
-          <div className="quick-stats-row">
-            <div className="quick-stat-card">
-              <span className="quick-stat-value">2</span>
-              <span className="quick-stat-label">Events Registered</span>
-            </div>
-            <div className="quick-stat-card">
-              <span className="quick-stat-value">Jul 2026</span>
-              <span className="quick-stat-label">Member Since</span>
-            </div>
-            <div className="quick-stat-card">
-              <span className="quick-stat-value">2 / 6</span>
-              <span className="quick-stat-label">Badges Earned</span>
-            </div>
-            <div className="quick-stat-card">
-              <span className="quick-stat-value">—</span>
-              <span className="quick-stat-label">Club Affiliation</span>
+              <p className="greeting-subtitle">Talks, workshops and observing sessions across ISAAC.</p>
             </div>
           </div>
 
@@ -1818,45 +1736,37 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                   <a href="/events" className="dash-card-link">View All →</a>
                 </div>
                 <div className="events-list">
-                  {UPCOMING_EVENTS.map((event) => (
-                    <div key={event.id} className="event-row">
-                      <div className="event-row-indicator">
-                        <div className={`event-dot ${event.status}`} />
-                      </div>
+                  {upcoming.length ? upcoming.map(event => (
+                    <a key={event.title} href={'/events#' + eventId(event.title)} className="event-row">
                       <div className="event-row-details">
                         <span className="event-row-title">{event.title}</span>
-                        <span className="event-row-meta">{event.date} · {event.location}</span>
+                        <span className="event-row-meta">{eventDate(event)} · {event.byline}</span>
                       </div>
-                      <div className="event-row-actions">
-                        <span className={`event-type-badge ${event.type.toLowerCase()}`}>{event.type}</span>
-                        <button className={`event-register-btn ${event.status === 'open' ? '' : 'disabled'}`}>
-                          {event.status === 'open' ? 'Register' : 'Coming Soon'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                      <span className="event-type-badge">{event.format}</span>
+                    </a>
+                  )) : <p>No upcoming dates have been announced.</p>}
                 </div>
               </div>
 
-              {/* Latest News Card */}
+              {/* Past events Card */}
               <div className="dash-card">
                 <div className="dash-card-header">
                   <h3 className="dash-card-title">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
                     </svg>
-                    Latest News
+                    Past events
                   </h3>
                 </div>
                 <div className="news-list">
-                  {LATEST_NEWS.map((item) => (
-                    <div key={item.id} className="news-row">
+                  {past.slice(0, 4).map(item => (
+                    <a key={item.title} className="news-row" href={'/events#' + eventId(item.title)}>
                       <div className="news-row-content">
                         <span className="news-row-title">{item.title}</span>
-                        <span className="news-row-meta">{item.date}</span>
+                        <span className="news-row-meta">{eventDate(item)}</span>
                       </div>
-                      <span className="news-category-pill">{item.category}</span>
-                    </div>
+                      <span className="news-category-pill">{item.format}</span>
+                    </a>
                   ))}
                 </div>
               </div>
@@ -1891,27 +1801,6 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                         }, 200)
                       }}
                     />
-                  ))}
-                </div>
-              </div>
-
-              {/* Badges Card */}
-              <div className="dash-card">
-                <div className="dash-card-header">
-                  <h3 className="dash-card-title">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                    </svg>
-                    Badges
-                  </h3>
-                </div>
-                <div className="badges-grid">
-                  {BADGES.map((badge) => (
-                    <div key={badge.id} className={`badge-item ${badge.unlocked ? 'unlocked' : 'locked'}`}>
-                      <span className="badge-icon">{badge.symbol}</span>
-                      <span className="badge-name">{badge.title}</span>
-                      <span className="badge-requirement">{badge.desc}</span>
-                    </div>
                   ))}
                 </div>
               </div>
@@ -3101,24 +2990,6 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
             }
           },
           {
-            id: 'export-data',
-            title: 'Download Account Data',
-            description: 'Export profile telemetry and account records in JSON format',
-            category: 'Account',
-            keywords: ['export data', 'download data', 'backup account', 'data export', 'json download', 'account archive', 'my data', 'privacy export'],
-            icon: (
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-            ),
-            ctaText: 'Export Data',
-            onSelect: () => {
-              setShowSearchOverlay(false)
-              setSettingsTab('account')
-              setShowSettings(true)
-            }
-          },
-          {
             id: 'delete-account',
             title: 'Delete Account (Danger Zone)',
             description: 'Permanently purge your ISAAC user profile and Supabase record',
@@ -3159,7 +3030,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           {
             id: 'view-events',
             title: 'Upcoming Astronomy Events',
-            description: 'Browse registered workshops, star parties, and webinars',
+            description: 'Browse upcoming and past ISAAC events',
             category: 'Dashboard',
             keywords: ['events', 'workshops', 'webinars', 'stargazing', 'upcoming events', 'hackathons', 'schedule', 'meetings', 'gatherings'],
             icon: (
