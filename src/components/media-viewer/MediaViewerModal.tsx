@@ -1,7 +1,7 @@
 import { lazy, Suspense, useLayoutEffect, useEffect, useRef, useState, useCallback } from 'react'
 import gsap from 'gsap'
 import { useMediaViewer } from './useMediaViewer'
-import MorphSlider from '../morph-slider/MorphSlider'
+import MorphSlider, { type MorphSliderHandle } from '../morph-slider/MorphSlider'
 import './MediaViewerModal.css'
 import FocusLens from './FocusLens'
 
@@ -12,6 +12,7 @@ export default function MediaViewerModal() {
   const overlayRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const sliderRef = useRef<MorphSliderHandle>(null)
   const [isClosing, setIsClosing] = useState(false)
 
   useLayoutEffect(() => {
@@ -81,6 +82,13 @@ export default function MediaViewerModal() {
     if (!isOpen) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The slider handles arrows itself when its stage has focus.
+      if (sliderRef.current && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey &&
+          (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        e.preventDefault()
+        if (e.key === 'ArrowRight') sliderRef.current.next()
+        else sliderRef.current.prev()
+      }
       if (e.key === 'Tab' && overlayRef.current) {
         const items = Array.from(overlayRef.current.querySelectorAll<HTMLElement>(
           'button:enabled, a[href], [tabindex="0"]'
@@ -202,6 +210,7 @@ export default function MediaViewerModal() {
         ) : (
           <div className="minimal-viewer-gallery-stage">
             <MorphSlider
+              ref={sliderRef}
               key={`morph-${currentMedia.startIndex}`}
               items={currentMedia.items}
               startIndex={currentMedia.startIndex}

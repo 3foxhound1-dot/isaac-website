@@ -23,6 +23,7 @@ export interface DriftWallProps {
   direction?: 'up' | 'down' | 'left' | 'right';
   variance?: number;
   parallax?: number;
+  paused?: boolean;
   pauseOnHover?: boolean;
   lift?: number;
   fade?: number;
@@ -72,6 +73,7 @@ const DriftWall = ({
   direction = 'up',
   variance = 0.45,
   parallax = 0.6,
+  paused = false,
   pauseOnHover = false,
   lift = 64,
   fade = 0.6,
@@ -96,8 +98,7 @@ const DriftWall = ({
   const lastTsRef = useRef<number | null>(null);
 
   const [containerSize, setContainerSize] = useState({ width: 800, height: 600 });
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const activeIdRef = useRef<string | null>(null);
+  const activeTile = useRef<HTMLElement | null>(null);
   const [reduced, setReduced] = useState(prefersReducedMotion);
 
   const isHorizontal = direction === 'left' || direction === 'right';
@@ -147,12 +148,30 @@ const DriftWall = ({
 
   const userScrollTimeRef = useRef<{ [colIndex: number]: number }>({});
   const scrollVelocityRef = useRef<number[]>([]);
+  const layoutKeyRef = useRef('');
 
-  useEffect(() => {
-    offsetsRef.current = columnMeta.map((meta, c) => meta.copyHeight * ((c * 0.37) % 1));
-    scrollVelocityRef.current = columnMeta.map(() => 0);
-    velocitiesRef.current = columnItems.map(() => 0);
-  }, [columnMeta, columnItems]);
+  const release = useCallback(() => {
+    activeTile.current?.classList.remove('is-active');
+    activeTile.current = null;
+    hoveredColRef.current = -1;
+  }, []);
+
+  // Preserve live scroll positions across minor container resizes (e.g. mobile address bar).
+  useLayoutEffect(() => {
+    const key = `${columnMeta.length}:${isHorizontal}`;
+    if (layoutKeyRef.current !== key) {
+      layoutKeyRef.current = key;
+      offsetsRef.current = columnMeta.map((meta, c) => meta.copyHeight * ((c * 0.37) % 1));
+      scrollVelocityRef.current = columnMeta.map(() => 0);
+      velocitiesRef.current = columnItems.map(() => 0);
+      release();
+    } else {
+      offsetsRef.current = columnMeta.map((meta, c) => {
+        const prev = offsetsRef.current[c] ?? meta.copyHeight * ((c * 0.37) % 1);
+        return ((prev % meta.copyHeight) + meta.copyHeight) % meta.copyHeight;
+      });
+    }
+  }, [columnMeta, columnItems, isHorizontal, release]);
 
   const applyPlaneTransform = useCallback(
     (px: number, py: number) => {
@@ -169,7 +188,7 @@ const DriftWall = ({
   // Leave ordinary vertical scrolling to the page so the invitation below is reachable.
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || reduced) return;
+    if (!container || reduced || paused) return;
 
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.defaultPrevented || !(event.target instanceof Element)) return;
@@ -180,115 +199,142 @@ const DriftWall = ({
       event.preventDefault();
       const impulse = Math.max(-600, Math.min(600, (event.deltaX || event.deltaY) * 5));
       scrollVelocityRef.current[index] = (scrollVelocityRef.current[index] || 0) + impulse;
-      userScrollTimeRef.current[index] = Date.now();
+      userScrollTimeRef.current[index] = performance.now();
     };
 
     container.addEventListener('wheel', onWheel, { passive: false });
     return () => container.removeEventListener('wheel', onWheel);
-  }, [reduced]);
+  }, [reduced, paused]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const applyTrackOffsets = () => {
+      for (let c = 0; c < trackRefs.current.length; c++) {
+        const el = trackRefs.current[c];
+        const meta = columnMeta[c];
+        if (el && meta) {
+          el.style.transform = isHorizontal
+            ? `translate3d(${-(offsetsRef.current[c] ?? 0)}px, 0, 0)`
+            : `translate3d(0, ${-(offsetsRef.current[c] ?? 0)}px, 0)`;
+        }
+      }
+    };
+
+    applyPlaneTransform(pointerDampedRef.current.x, pointerDampedRef.current.y);
+    applyTrackOffsets();
+    if (reduced || paused) return;
+
+    let inView = true;
+    const container = containerRef.current;
+    const stop = () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      lastTsRef.current = null;
+    };
+
     const animate = (ts: number) => {
       if (lastTsRef.current === null) lastTsRef.current = ts;
       const dt = Math.min(0.05, Math.max(0, ts - lastTsRef.current) / 1000);
       lastTsRef.current = ts;
 
-      const maxTilt = parallax * 8;
-      const targetX = pointerRef.current.x * maxTilt;
-      const targetY = -pointerRef.current.y * maxTilt;
-      const damp = 1 - Math.exp(-dt / 0.12);
-      pointerDampedRef.current.x += (targetX - pointerDampedRef.current.x) * damp;
-      pointerDampedRef.current.y += (targetY - pointerDampedRef.current.y) * damp;
-      applyPlaneTransform(pointerDampedRef.current.x, pointerDampedRef.current.y);
+      if (parallax > 0) {
+        const maxTilt = parallax * 8;
+        const targetX = pointerRef.current.x * maxTilt;
+        const targetY = -pointerRef.current.y * maxTilt;
+        const damp = 1 - Math.exp(-dt / 0.12);
+        pointerDampedRef.current.x += (targetX - pointerDampedRef.current.x) * damp;
+        pointerDampedRef.current.y += (targetY - pointerDampedRef.current.y) * damp;
+        applyPlaneTransform(pointerDampedRef.current.x, pointerDampedRef.current.y);
+      }
 
-      if (!reduced) {
-        for (let c = 0; c < trackRefs.current.length; c++) {
-          const meta = columnMeta[c];
-          if (!meta) continue;
-          const paused = wallHoveredRef.current && pauseOnHover;
-          const factor = paused || hoveredColRef.current === c ? 0 : 1;
-          const target = baseVelocities[c] * factor;
+      for (let c = 0; c < trackRefs.current.length; c++) {
+        const meta = columnMeta[c];
+        if (!meta) continue;
+        const hoverPaused = wallHoveredRef.current && pauseOnHover;
+        const factor = hoverPaused || hoveredColRef.current === c ? 0 : 1;
+        const target = baseVelocities[c] * factor;
 
-          const ease = 1 - Math.exp(-dt / (target === 0 ? 0.16 : 0.28));
-          velocitiesRef.current[c] += (target - velocitiesRef.current[c]) * ease;
+        const ease = 1 - Math.exp(-dt / (target === 0 ? 0.16 : 0.28));
+        velocitiesRef.current[c] += (target - velocitiesRef.current[c]) * ease;
 
-          const isUserScrolling = Date.now() - (userScrollTimeRef.current[c] || 0) < 600;
-          if (isUserScrolling) {
-            // Smooth exponential friction decay
-            const friction = Math.exp(-dt / 0.18);
-            scrollVelocityRef.current[c] = (scrollVelocityRef.current[c] || 0) * friction;
+        const isUserScrolling = ts - (userScrollTimeRef.current[c] || -Infinity) < 600;
+        if (isUserScrolling) {
+          const friction = Math.exp(-dt / 0.18);
+          scrollVelocityRef.current[c] = (scrollVelocityRef.current[c] || 0) * friction;
 
-            let next = (offsetsRef.current[c] ?? 0) + (scrollVelocityRef.current[c] || 0) * dt;
-            next = ((next % meta.copyHeight) + meta.copyHeight) % meta.copyHeight;
-            offsetsRef.current[c] = next;
-          } else {
-            scrollVelocityRef.current[c] = 0;
-            let next = (offsetsRef.current[c] ?? 0) + velocitiesRef.current[c] * dt;
-            next = ((next % meta.copyHeight) + meta.copyHeight) % meta.copyHeight;
-            offsetsRef.current[c] = next;
-          }
-
-          const el = trackRefs.current[c];
-          if (el) {
-            el.style.transform = isHorizontal
-              ? `translate3d(${-(offsetsRef.current[c] ?? 0)}px, 0, 0)`
-              : `translate3d(0, ${-(offsetsRef.current[c] ?? 0)}px, 0)`;
-          }
+          let next = (offsetsRef.current[c] ?? 0) + (scrollVelocityRef.current[c] || 0) * dt;
+          next = ((next % meta.copyHeight) + meta.copyHeight) % meta.copyHeight;
+          offsetsRef.current[c] = next;
+        } else {
+          scrollVelocityRef.current[c] = 0;
+          let next = (offsetsRef.current[c] ?? 0) + velocitiesRef.current[c] * dt;
+          next = ((next % meta.copyHeight) + meta.copyHeight) % meta.copyHeight;
+          offsetsRef.current[c] = next;
         }
-      } else {
-        for (let c = 0; c < trackRefs.current.length; c++) {
-          const el = trackRefs.current[c];
-          const meta = columnMeta[c];
-          if (el && meta) {
-            el.style.transform = isHorizontal
-              ? `translate3d(${-(offsetsRef.current[c] ?? 0)}px, 0, 0)`
-              : `translate3d(0, ${-(offsetsRef.current[c] ?? 0)}px, 0)`;
-          }
+
+        const el = trackRefs.current[c];
+        if (el) {
+          el.style.transform = isHorizontal
+            ? `translate3d(${-(offsetsRef.current[c] ?? 0)}px, 0, 0)`
+            : `translate3d(0, ${-(offsetsRef.current[c] ?? 0)}px, 0)`;
         }
       }
 
       rafRef.current = requestAnimationFrame(animate);
     };
 
-    rafRef.current = requestAnimationFrame(animate);
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      lastTsRef.current = null;
+    const syncRunning = () => {
+      if (inView && !document.hidden) {
+        if (rafRef.current === null) rafRef.current = requestAnimationFrame(animate);
+      } else {
+        stop();
+      }
     };
-  }, [baseVelocities, columnMeta, pauseOnHover, parallax, reduced, isHorizontal, applyPlaneTransform]);
 
-  const activate = useCallback((id: string, index: number): void => {
-    activeIdRef.current = id;
+    const io = container && 'IntersectionObserver' in window
+      ? new IntersectionObserver(([entry]) => {
+          inView = entry.isIntersecting;
+          syncRunning();
+        })
+      : null;
+    if (io && container) io.observe(container);
+    document.addEventListener('visibilitychange', syncRunning);
+    syncRunning();
+
+    return () => {
+      stop();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', syncRunning);
+    };
+  }, [baseVelocities, columnMeta, pauseOnHover, parallax, reduced, paused, isHorizontal, applyPlaneTransform]);
+
+  // Hover affects just one tile. Avoid re-rendering every copy on pointer moves.
+  const activate = useCallback((tile: HTMLElement, index: number) => {
+    if (activeTile.current === tile) return;
+    release();
+    activeTile.current = tile;
+    tile.classList.add('is-active');
     hoveredColRef.current = index;
-    setActiveId(id);
-  }, []);
-  const release = useCallback((): void => {
-    activeIdRef.current = null;
-    hoveredColRef.current = -1;
-    setActiveId(null);
-  }, []);
+  }, [release]);
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      const rect = containerRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      if (e.pointerType === 'touch') return;
       if (parallax > 0 && !reduced) {
-        pointerRef.current = {
-          x: (e.clientX - rect.left) / rect.width - 0.5,
-          y: (e.clientY - rect.top) / rect.height - 0.5
-        };
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (rect) {
+          pointerRef.current = {
+            x: (e.clientX - rect.left) / rect.width - 0.5,
+            y: (e.clientY - rect.top) / rect.height - 0.5
+          };
+        }
       }
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
-      const tile = hit && hit.closest ? (hit.closest('[data-tile-id]') as HTMLElement | null) : null;
-      if (!tile) return;
-      const id = tile.dataset.tileId ?? null;
-      if (id === activeIdRef.current) return;
-      activeIdRef.current = id;
-      hoveredColRef.current = Number(tile.dataset.col);
-      setActiveId(id);
+      const tile = e.target instanceof Element ? (e.target.closest('[data-tile-id]') as HTMLElement | null) : null;
+      if (tile) activate(tile, Number(tile.dataset.col));
+      else release();
     },
-    [parallax, reduced]
+    [activate, parallax, reduced, release]
   );
 
   const handlePointerLeaveWall = useCallback((): void => {
@@ -323,7 +369,7 @@ const DriftWall = ({
       </span>
     );
     const commonProps = {
-      className: `drift-wall__tile${activeId === id ? ' is-active' : ''}`,
+      className: 'drift-wall__tile',
       'data-tile-id': id,
       'data-col': colIndex,
       style: isHorizontal ? {
@@ -332,9 +378,10 @@ const DriftWall = ({
       } : undefined,
       onClick: (e: React.MouseEvent) => {
         e.preventDefault();
+        release();
         onTileClick?.(item, colIndex, itemIndex, e);
       },
-      onFocus: () => activate(id, colIndex),
+      onFocus: (event: React.FocusEvent<HTMLElement>) => activate(event.currentTarget, colIndex),
       onBlur: release
     };
     if (item.href) {
@@ -360,10 +407,11 @@ const DriftWall = ({
       className={rootClass}
       style={cssVars}
       onPointerMove={handlePointerMove}
-      onPointerEnter={() => {
-        wallHoveredRef.current = true;
+      onPointerEnter={e => {
+        if (e.pointerType !== 'touch') wallHoveredRef.current = true;
       }}
       onPointerLeave={handlePointerLeaveWall}
+      onPointerCancel={handlePointerLeaveWall}
       role="group"
       aria-label="Drifting wall of tiles"
     >
@@ -371,6 +419,9 @@ const DriftWall = ({
         ref={planeRef}
         className="drift-wall__plane"
         style={{
+          // Centre a fixed overscan area, independent of the length of the repeated tracks.
+          width: isHorizontal ? '160%' : 'max-content',
+          height: isHorizontal ? 'max-content' : '160%',
           flexDirection: isHorizontal ? 'column' : 'row'
         }}
       >
@@ -382,10 +433,10 @@ const DriftWall = ({
               className="drift-wall__col"
               key={`col-${c}`}
               data-col-index={c}
-              onMouseEnter={() => {
-                hoveredColRef.current = c;
+              onPointerEnter={e => {
+                if (e.pointerType !== 'touch') hoveredColRef.current = c;
               }}
-              onMouseLeave={() => {
+              onPointerLeave={() => {
                 if (hoveredColRef.current === c) {
                   hoveredColRef.current = -1;
                 }
@@ -400,6 +451,7 @@ const DriftWall = ({
                 className="drift-wall__track"
                 style={isHorizontal ? {
                   display: 'flex',
+                  flexShrink: 0,
                   flexDirection: 'row'
                 } : undefined}
                 ref={el => {

@@ -2,13 +2,13 @@
 
 **Active edit** — Free
 
-**Last change** — 2026-12-31 · Optimised index.html, App, media, Home, About, footer and club settings. Fixed section links and redirects. Softened four new fades. Home initial JS 753 → 362 KB. Build, lint, route sweep, interactions and local dashboard fixture passed. Map and 3D chunks still warn. Live services unverified. See [site audit](../ISAAC-site-audit-2026-12-31.md).
+**Last change** — 2026-12-31 · Fixed loop gaps, hover rendering and background animation in DriftWall and arrow navigation in MediaViewerModal. Updated Gallery (`src/pages/gallery/`, `src/components/drift-wall/`, `public/images/gallery/`): synced with forum folder (14 removed), kept 11 Paramveer captures, added 9 APOW photos reusing `/landing/...` full images, shortened all 64 descriptions to one-liners, converted thumbs to WebP (69 JPG 1,546 KB → 64 WebP 776 KB; folder 18.77 → 15.70 MB), enlarged `Gallery` h1, refreshed subtitle copy, switched phone wall to 4 rows with tighter spacing, removed dead modal CSS, and fixed DriftWall resize reset, touch-hover freeze, off-screen/reduced-motion rAF, and hit-test layout cost. Build, ESLint, `git diff --check`, and browser checks (1440×900, 773×747, 390×844, 320×568, grid, viewer modal, Escape) passed.
 
 **Next** — Review [Publications](http://127.0.0.1:4174/publications), [Recent events](http://127.0.0.1:4174/events#recent-events), site motion and [Clubs](http://127.0.0.1:4174/clubs). Missing marks for Ad Astra at BITS Hyderabad, Ethiraj, SPIT and Loyola use initials. Review the [About timeline](http://127.0.0.1:4174/about#timeline) with horizontal scrolling on smaller screens. Pending Team details include Sonalika’s institute, Shravan’s role and club, and open Outreach and Newsletter slots. Owner review of the hero credit wording (`Celestials` vs `Celestial`), the `Aniruddh` spelling (watermark says `ANIRUDDH_` while filename says `annirudh`), `@dariusdalal` Instagram URL if wanted, and the short factual captions for the 7 new APOW photos, alongside the existing review items ([Past events](http://127.0.0.1:4174/home#events), [Gallery](http://127.0.0.1:4174/gallery), [Events](http://127.0.0.1:4174/events), [club sign-in](http://127.0.0.1:4174/login?role=club)). No upcoming dates supplied.
 
 ## Check the checkout first
 
-The shared checkout and Vercel production use `feature/events-and-login` on the GitHub fork. Run `git status -sb` and `git log -1 --oneline` to see the current checkpoint.
+Vercel publishes from `main` on the GitHub fork. Start new work on a fresh branch from the latest `origin/main`. Run `git status -sb` and `git log -1 --oneline` to see the current checkpoint.
 
 The parent folder contains `ISAAC-redesign-2026-12-30-e828c13.zip`, a verified copy of the 62 changed website files at this point. It contains only the changes relative to that commit. For recovery, compare it in a separate copy of the base revision before applying anything to the live workspace. Later edits require their own checkpoint.
 

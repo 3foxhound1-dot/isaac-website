@@ -1,44 +1,47 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import DriftWall, { type DriftWallItem } from '../../components/drift-wall/DriftWall'
 import { useMediaViewer } from '../../components/media-viewer'
 import { photographyForumUrl } from '../../forms'
 import { photographs } from './photographs'
 import './Gallery.css'
 
-const tiles: DriftWallItem[] = photographs.map(({ name, title, credit }) => ({
-  image: '/images/gallery/' + name + '-thumb.jpg',
+const tiles: DriftWallItem[] = photographs.map(({ name, title, credit, thumb }) => ({
+  image: thumb ?? `/images/gallery/${name}-thumb.webp`,
   title: `${title} — ${credit}`,
 }))
 
-const slides = photographs.map(({ name, title, credit, description }) => ({
-  image: '/images/gallery/' + name + '.jpg',
+const slides = photographs.map(({ name, title, credit, description, image }) => ({
+  image: image ?? `/images/gallery/${name}.jpg`,
   caption: `${title}\n${description}\nCredit: ${credit}`,
   alt: `${title} by ${credit}. ${description}`,
 }))
 
 export default function Gallery() {
-  const [width, setWidth] = useState(() => window.innerWidth)
-  const isMobile = width <= 768
-  const { openGallery } = useMediaViewer()
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 768px)').matches)
+  const [isTablet, setIsTablet] = useState(() => window.matchMedia('(max-width: 1099px)').matches)
+  const { openGallery, isOpen } = useMediaViewer()
   const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [paused, setPaused] = useState(false)
   const grid = reduced || paused
 
   useEffect(() => {
-    const handleResize = () => {
-      setWidth(window.innerWidth)
-    }
-    window.addEventListener('resize', handleResize)
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const onPreference = () => setReduced(preference.matches)
-    preference.addEventListener('change', onPreference)
+    const mobileMq = window.matchMedia('(max-width: 768px)')
+    const tabletMq = window.matchMedia('(max-width: 1099px)')
+    const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onMobile = (e: MediaQueryListEvent) => setIsMobile(e.matches)
+    const onTablet = (e: MediaQueryListEvent) => setIsTablet(e.matches)
+    const onMotion = (e: MediaQueryListEvent) => setReduced(e.matches)
+    mobileMq.addEventListener('change', onMobile)
+    tabletMq.addEventListener('change', onTablet)
+    motionMq.addEventListener('change', onMotion)
     return () => {
-      window.removeEventListener('resize', handleResize)
-      preference.removeEventListener('change', onPreference)
+      mobileMq.removeEventListener('change', onMobile)
+      tabletMq.removeEventListener('change', onTablet)
+      motionMq.removeEventListener('change', onMotion)
     }
   }, [])
 
-  const handleTileClick = (clickedItem: DriftWallItem, _colIndex: number, _itemIndex: number, event?: React.MouseEvent) => {
+  const handleTileClick = useCallback((clickedItem: DriftWallItem, _colIndex: number, _itemIndex: number, event?: React.MouseEvent) => {
     let originRect = null
     if (event?.currentTarget) {
       const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
@@ -50,7 +53,7 @@ export default function Gallery() {
       }
     }
     openGallery(slides, tiles.indexOf(clickedItem), originRect)
-  }
+  }, [openGallery])
 
   return (
     <main aria-label="Astrophotography gallery">
@@ -58,7 +61,7 @@ export default function Gallery() {
       <header className="gallery-heading">
         <div>
           <h1>Gallery</h1>
-          <p className="gallery-count">{photographs.length} photographs from member clubs and the ISAAC Astrophotography Forum</p>
+          <p className="gallery-count">A collection of photographs from member clubs and the ISAAC Astrophotography Forum.</p>
         </div>
         <div>
           {!reduced && <button type="button" onClick={() => setPaused(!paused)}>
@@ -72,7 +75,7 @@ export default function Gallery() {
           {photographs.map((photo, index) => (
             <li key={photo.name}>
               <button type="button" onClick={event => handleTileClick(tiles[index], 0, index, event)}>
-                <img src={tiles[index].image} alt="" loading="lazy" />
+                <img src={tiles[index].image} alt="" loading="lazy" decoding="async" />
                 <span className="gallery-card-title">{photo.title}</span>
                 <span className="gallery-card-credit">{photo.credit}</span>
                 <span className="gallery-card-desc">{photo.description}</span>
@@ -84,10 +87,11 @@ export default function Gallery() {
       <div className="gallery-page-container" aria-hidden="true">
         <DriftWall
           items={tiles}
-          columns={width < 1100 ? 3 : 5}
-          tileWidth={isMobile ? 160 : 230}
-          tileHeight={isMobile ? 110 : 150}
-          gap={isMobile ? 14 : 20}
+          paused={isOpen}
+          columns={isMobile ? 4 : isTablet ? 3 : 5}
+          tileWidth={isMobile ? 136 : 230}
+          tileHeight={isMobile ? 92 : 150}
+          gap={isMobile ? 10 : 20}
           tilt={isMobile ? 8 : 12}
           turn={0}
           perspective={isMobile ? 900 : 1200}
