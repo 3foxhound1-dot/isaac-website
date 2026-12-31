@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   animate,
   motion,
@@ -113,6 +113,12 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
   const [active, setActive] = useState(() => firstEmptyOf(slots));
   const [focused, setFocused] = useState(false);
   const [veiled, setVeiled] = useState(status === 'success');
+  const [previousStatus, setPreviousStatus] = useState(status);
+  if (previousStatus !== status) {
+    setPreviousStatus(status);
+    if (status === 'success') setVeiled(true);
+    else if (reduce) setVeiled(false);
+  }
   const activeMv = useMotionValue(active);
   const openMv = useMotionValue(status === 'success' ? 1 : 0);
   const checkMv = useMotionValue(status === 'success' ? 1 : 0);
@@ -123,18 +129,18 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
   const statusRef = useRef(status);
   const emitted = useRef(digitsOf(value ?? defaultValue).slice(0, length));
   const slotsRef = useRef(slots);
-  slotsRef.current = slots;
-  const live = useRef<Live>({} as Live);
-  live.current = { settle, bounce, cascade, reduce };
+  const live = useRef<Live>({ settle, bounce, cascade, reduce });
+  useLayoutEffect(() => {
+    live.current = { settle, bounce, cascade, reduce };
+  }, [settle, bounce, cascade, reduce]);
 
-  const springs = useMemo(
-    () => ({
-      mvs: Array.from({ length }, (_, i) => motionValue(slotsRef.current[i] ? 1 : 0)),
-      drops: Array.from({ length }, () => motionValue(statusRef.current === 'success' ? 1 : 0))
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [length]
-  );
+  // Keep spring identities stable while typing, rebuilding only on a length change.
+  const createSprings = () => ({
+    mvs: Array.from({ length }, (_, i) => motionValue(slots[i] ? 1 : 0)),
+    drops: Array.from({ length }, () => motionValue(status === 'success' ? 1 : 0))
+  });
+  const [springs, setSprings] = useState(createSprings);
+  if (springs.mvs.length !== length) setSprings(createSprings());
   const { mvs, drops } = springs;
   const pitch = slotSize + gap;
   const height = Math.round(slotSize * 1.18);
@@ -244,9 +250,9 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
     if (stepBack) moveActive(i, [i]);
   };
 
-  const busy = disabled || draining.current || status === 'success';
+  const busy = () => disabled || draining.current || status === 'success';
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (busy || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (busy() || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (/^[0-9]$/.test(k)) {
       e.preventDefault();
@@ -273,12 +279,12 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
     }
   };
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    if (busy) return;
+    if (busy()) return;
     e.preventDefault();
     insert(e.clipboardData.getData('text'));
   };
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (busy) return;
+    if (busy()) return;
     const d = digitsOf(e.target.value);
     if (!d) return;
     insert(d, d.length === 1 ? active : 0);
@@ -345,7 +351,7 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
     const was = statusRef.current;
     const L = live.current;
     if (status === 'success') {
-      setVeiled(true);
+      // The caret stays hidden until the wash-out completes.
       if (L.reduce) {
         openMv.jump(1);
         drops.forEach(d => d.jump(1));
@@ -364,7 +370,7 @@ export const CodeSlots: React.FC<CodeSlotsProps> = ({
       openMv.jump(0);
       checkMv.jump(0);
       drops.forEach(d => d.jump(0));
-      setVeiled(false);
+
       return;
     }
     animate(checkMv, 0, { duration: 0.15, ease: EASE_OUT });

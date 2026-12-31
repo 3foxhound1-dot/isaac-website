@@ -1,0 +1,98 @@
+/* React Bits Animated Content and Fade Content, timed to start after the
+   opening overlay. Animate the copy separately from the art and fixed navigation. */
+@keyframes isaac-arrive {
+  from { opacity: .22; translate: 0 24px; }
+}
+@keyframes isaac-focus {
+  from { opacity: .32; filter: blur(5px); translate: 0 .32em; }
+}
+@keyframes isaac-approach {
+  from { scale: 1.075; opacity: .64; }
+}
+@keyframes isaac-voyager {
+  from { rotate: -15deg; scale: .93; opacity: .45; }
+}
+@keyframes isaac-expand {
+  from { clip-path: inset(6% 12% round 18px); }
+  to { clip-path: inset(0 round 0); }
+}
+@keyframes isaac-develop {
+  from { opacity: .25; clip-path: inset(0 8%); scale: .98; }
+  to { clip-path: inset(0); }
+}
+
+.sky-event button[aria-expanded=true] path:last-child { transform: scaleY(0); }
+.sky-event button path:last-child { transform-origin: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-container { --enter-ease: cubic-bezier(.2, .85, .25, 1); }
+
+  .sky-hero h1 span { display: inline-block; }
+  .app-container:not([aria-busy]) :is(
+    .sky-hero h1 span, .mission-intro h1, .programme-hero h1, .gallery-heading h1,
+    .team-header h1, .isaac-faq h1, .isaac-policy h1, .login-title,
+    .directory-intro h1, .publications h1
+  ) { animation: isaac-focus .78s var(--enter-ease) backwards; }
+  .app-container:not([aria-busy]) .sky-hero h1 span:last-child { animation-delay: .14s; }
+  .app-container:not([aria-busy]) :is(
+    .sky-intro, .mission-intro .mission-prose, .programme-hero p, .gallery-heading p,
+    .team-header-lead, .team-nav, .login-accounts, .isaac-policy header p, .publication-feature
+  ) { animation: isaac-arrive .7s var(--enter-ease) .14s backwards; }
+  .app-container:not([aria-busy]) .sky-intro { animation-delay: .28s; }
+  .programme-hero picture, .login-landscape { overflow: clip; }
+  .app-container:not([aria-busy]) :is(.sky-photo, .programme-hero img, .login-landscape img) {
+    animation: isaac-approach 1.55s var(--enter-ease) backwards;
+  }
+  .app-container:not([aria-busy]) .mission-disc {
+    transform-origin: 50.5% 49.4%;
+    animation: isaac-voyager 1.65s var(--enter-ease) backwards;
+  }
+  .app-container:not([aria-busy]) .isaac-faq header img,
+  .sky-past .event-view { animation: isaac-develop .58s var(--enter-ease) backwards; }
+  .mission-log .revealed, .sky-event-panel > div, .weekly-title, .isaac-faq details[open] p {
+    animation: isaac-arrive .48s var(--enter-ease) backwards;
+  }
+  .sky-event button path:last-child { transition: transform .26s var(--enter-ease); }
+
+  /* Preserve native disclosure semantics, find-in-page and keyboard control. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    :is(.programme-entry, .isaac-faq details)::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size .32s var(--enter-ease), content-visibility .32s allow-discrete;
+    }
+    :is(.programme-entry, .isaac-faq details)[open]::details-content { block-size: auto; }
+  }
+
+  /* Scroll Expand within the editorial measure. No scroll capture, sticky
+     spacer or hidden content on browsers without view progress timelines. */
+  @supports (animation-timeline: view()) {
+    :is(.sky-story figure img, .sky-invite img, .team-art img, .mission-art img, .footer-newsletter-cover) {
+      animation: isaac-expand linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 78%;
+    }
+    :is(.sky-copy, .sky-past h2, .sky-quote blockquote, .sky-invite h2, .team-category-head,
+        .gallery-forum, .footer-newsletter-copy, .isaac-policy section h2, .programme-toolbar) {
+      animation: isaac-arrive linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% cover 20%;
+    }
+    :is(.team-row, .programme-entry, .isaac-faq details) > :is(strong, summary) {
+      animation: isaac-arrive var(--enter-ease) backwards;
+      animation-timeline: view();
+      animation-range: entry 0% cover 14%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-container :is(.hero-anim, .reveal, .route-transition-wrapper),
+  ::view-transition-old(root), ::view-transition-new(root) {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -15,7 +15,7 @@ const sections = [
       'You can browse the directory, events and gallery without an account. Other features use information you supply.',
     ],
     bullets: [
-      { label: 'Club directory', text: 'Listings can show a club’s name, logo, campus, city, state, club email address, website and social links. The globe uses approximate locations for the submitted directory.' },
+      { label: 'Club directory', text: 'Listings can show a club’s name, logo, campus, city, state, club email address, website and social links. The map uses approximate city locations.' },
       { label: 'Accounts', text: 'Sign-in and profile forms use information such as your email address, name, username and institution. Club applications may also include contact details for representatives and faculty.' },
       { label: 'Newsletter', text: 'The subscription form saves your email address and subscription details for Echoes in the Void.' },
     ],
@@ -31,7 +31,7 @@ const sections = [
   {
     title: 'Services the site uses',
     content: [
-      'ISAAC uses Supabase for accounts, database records and file storage. The optional street and satellite maps use MapTiler. The day and night globe uses images served with this website.',
+      'ISAAC uses Supabase for accounts, database records and file storage. The club map uses a satellite image served with this website.',
       'Club registration and photography forum links open Google Forms. Check the destination and the information requested before submitting a form.',
     ],
   },

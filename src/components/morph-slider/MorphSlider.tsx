@@ -344,6 +344,8 @@ class MorphEngine {
   private program: Program;
   private mesh: Mesh;
   private textures: Texture[];
+  private requested = new Set<number>();
+  private disposed = false;
   private sizes: [number, number][];
   private resizeObserver: ResizeObserver;
   private raf = 0;
@@ -420,21 +422,28 @@ class MorphEngine {
     setTimeout(() => this.resize(), 100);
     setTimeout(() => this.resize(), 350);
 
-    this.loadTextures();
+    this.loadTextures(this.current);
 
     this.boundLoop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.boundLoop);
   }
 
-  private loadTextures(): void {
-    this.items.forEach((item, index) => {
+  // Keep the next swipe ready without fetching the entire gallery on open.
+  private loadTextures(center: number): void {
+    if (!this.items.length) return;
+    for (const index of [center, this.wrap(center + 1), this.wrap(center - 1)]) {
+      if (this.requested.has(index)) continue;
+      this.requested.add(index);
+      const item = this.items[index];
       const img = new Image();
-      img.crossOrigin = 'anonymous';
+      // Match the fallback image's request mode so local photos share a fetch.
+      if (new URL(item.image, document.baseURI).origin !== location.origin) img.crossOrigin = 'anonymous';
       let loaded = false;
 
       const handleLoad = () => {
-        if (loaded) return;
+        if (loaded || this.disposed) return;
         loaded = true;
+        this.gl.deleteTexture(this.textures[index].texture);
         const texture = new Texture(this.gl, { generateMipmaps: false });
         texture.image = img;
         this.textures[index] = texture;
@@ -457,19 +466,19 @@ class MorphEngine {
       };
 
       img.onload = handleLoad;
-      img.onerror = () => {};
+      img.onerror = () => this.requested.delete(index);
       img.src = item.image;
 
       if (img.complete && img.naturalWidth) {
         handleLoad();
       }
-    });
+    }
   }
 
   private resize(): void {
-    const rect = this.container.getBoundingClientRect();
-    const w = Math.max(rect.width, 1);
-    const h = Math.max(rect.height, 1);
+    if (this.disposed) return;
+    const w = Math.max(this.container.clientWidth || this.container.getBoundingClientRect().width, 1);
+    const h = Math.max(this.container.clientHeight || this.container.getBoundingClientRect().height, 1);
     this.renderer.setSize(w, h);
     this.program.uniforms.uResolution.value = [this.gl.canvas.width, this.gl.canvas.height];
     this.needsRender = true;
@@ -541,6 +550,7 @@ class MorphEngine {
   }
 
   private prepareTarget(target: number, dir: number): void {
+    this.loadTextures(target);
     this.pendingTarget = target;
     this.program.uniforms.tCurrent.value = this.textures[this.current];
     this.program.uniforms.uCurrentSize.value = this.sizes[this.current];
@@ -689,6 +699,7 @@ class MorphEngine {
   }
 
   destroy(): void {
+    this.disposed = true;
     cancelAnimationFrame(this.raf);
     if (this.tween) this.tween.kill();
     this.resizeObserver.disconnect();

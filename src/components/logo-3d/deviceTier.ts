@@ -18,7 +18,13 @@ export function getDeviceTier(): DeviceTier {
 
   try {
     // 1. Check Data Saver mode (user explicitly requested low data/power usage)
-    const conn = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection
+    type Connection = { saveData?: boolean }
+    const browser = navigator as Navigator & {
+      connection?: Connection
+      mozConnection?: Connection
+      webkitConnection?: Connection
+    }
+    const conn = browser.connection || browser.mozConnection || browser.webkitConnection
     if (conn && conn.saveData === true) {
       cachedTier = 'low'
       return 'low'

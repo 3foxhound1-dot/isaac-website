@@ -1,35 +1,19 @@
 import { useState, useEffect } from 'react'
 import DriftWall, { type DriftWallItem } from '../../components/drift-wall/DriftWall'
 import { useMediaViewer } from '../../components/media-viewer'
-import './Gallery.css'
 import { photographyForumUrl } from '../../forms'
+import { photographs } from './photographs'
+import './Gallery.css'
 
-const photographs = [
-  { name: 'andromeda', title: 'Andromeda Galaxy' },
-  { name: 'mineral-moon', title: 'The mineral Moon' },
-  { name: 'star-trails', title: 'Star trails over the observatory' },
-  { name: 'orion', title: 'Orion Nebula' },
-  { name: 'lemmon', title: 'Comet Lemmon' },
-  { name: 'skywatch', title: 'Under the Milky Way' },
-  { name: 'eagle', title: 'Pillars of Creation in the Eagle Nebula' },
-  { name: 'jupiter', title: 'Jupiter and its moons' },
-  { name: 'ponmudi', title: 'The Milky Way over Ponmudi' },
-  { name: 'pleiades', title: 'The Pleiades' },
-  { name: 'carina', title: 'Carina Nebula' },
-  { name: 'dome', title: 'The Milky Way above the observatory dome' },
-  { name: 'orion-belt', title: 'Orion’s Belt and Sword' },
-  { name: 'eclipse', title: 'Lunar eclipse sequence, 2025' },
-  { name: 'milky-way', title: 'The Milky Way above the trees' },
-]
-
-const tiles: DriftWallItem[] = photographs.map(({ name, title }) => ({
+const tiles: DriftWallItem[] = photographs.map(({ name, title, credit }) => ({
   image: '/images/gallery/' + name + '-thumb.jpg',
-  title,
+  title: `${title} — ${credit}`,
 }))
-const slides = photographs.map(({ name, title }) => ({
+
+const slides = photographs.map(({ name, title, credit, description }) => ({
   image: '/images/gallery/' + name + '.jpg',
-  caption: title,
-  alt: title,
+  caption: `${title}\n${description}\nCredit: ${credit}`,
+  alt: `${title} by ${credit}. ${description}`,
 }))
 
 export default function Gallery() {
@@ -72,7 +56,10 @@ export default function Gallery() {
     <main aria-label="Astrophotography gallery">
       <a className="gallery-skip" href="#forum" target="_self">Skip to the astrophotography forum</a>
       <header className="gallery-heading">
-        <h1>Gallery</h1>
+        <div>
+          <h1>Gallery</h1>
+          <p className="gallery-count">{photographs.length} photographs from member clubs and the ISAAC Astrophotography Forum</p>
+        </div>
         <div>
           {!reduced && <button type="button" onClick={() => setPaused(!paused)}>
             {grid ? 'Show moving wall' : 'Pause and show grid'}
@@ -82,11 +69,13 @@ export default function Gallery() {
       </header>
       {grid ? (
         <ul className="gallery-grid">
-          {tiles.map((tile, index) => (
-            <li key={tile.image}>
-              <button type="button" onClick={event => handleTileClick(tile, 0, index, event)}>
-                <img src={tile.image} alt="" loading="lazy" />
-                {tile.title}
+          {photographs.map((photo, index) => (
+            <li key={photo.name}>
+              <button type="button" onClick={event => handleTileClick(tiles[index], 0, index, event)}>
+                <img src={tiles[index].image} alt="" loading="lazy" />
+                <span className="gallery-card-title">{photo.title}</span>
+                <span className="gallery-card-credit">{photo.credit}</span>
+                <span className="gallery-card-desc">{photo.description}</span>
               </button>
             </li>
           ))}

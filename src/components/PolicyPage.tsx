@@ -38,7 +38,7 @@ export default function PolicyPage({ title, sections, related }: {
                 </div>
               ))}
             </dl>}
-            {index === sections.length - 1 && <a href="mailto:contact@isaac.space">contact@isaac.space</a>}
+            {index === sections.length - 1 && <a href="mailto:isaac.astro.india@gmail.com">isaac.astro.india@gmail.com</a>}
           </section>
         ))}
         <a href={related}>{related === '/terms' ? 'Terms of service' : 'Privacy policy'} <span aria-hidden="true">→</span></a>

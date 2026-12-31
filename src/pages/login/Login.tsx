@@ -6,6 +6,11 @@ import CodeSlots, { type CodeSlotsStatus } from '../../components/code-slots/Cod
 import Toast from '../../components/toast/Toast'
 import './Login.css'
 import { clubRegistrationUrl } from '../../forms'
+import type { Tables } from '../../types/database.types'
+import { readPasskeys } from '../../utils/passkeys'
+
+type Profile = Tables<'profiles'>
+type Club = Tables<'clubs'> & { clubName?: string; estYear?: string }
 
 interface LoginProps {
   search?: string
@@ -28,17 +33,18 @@ export default function Login({ search }: LoginProps = {}) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null)
+  const [registrationNotice] = useState(() => sessionStorage.getItem('isaac_reg_success_msg') || '')
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(registrationNotice ? { message: registrationNotice, type: 'success' } : null)
   const [showForgotPassword, setShowForgotPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
   // 2FA Verification states
   const [show2FAVerify, setShow2FAVerify] = useState(false)
   const [twoFactorCode, setTwoFactorCode] = useState('')
-  const [pendingClub, setPendingClub] = useState<any>(null)
+  const [pendingClub, setPendingClub] = useState<Club | null>(null)
   const [pendingPassword, setPendingPassword] = useState('')
   const [pendingUserLogin, setPendingUserLogin] = useState<{
-    userDoc: any;
+    userDoc: Profile;
     userDocId: string;
     email?: string;
     photoURL?: string;
@@ -49,10 +55,10 @@ export default function Login({ search }: LoginProps = {}) {
 
   // Club Login & Verification states
   const [clubUnregistered, setClubUnregistered] = useState(false)
-  const [registrationNotice, setRegistrationNotice] = useState('')
+
 
   // Mandatory First Login Password Change states
-  const [firstLoginClub, setFirstLoginClub] = useState<any>(null)
+  const [firstLoginClub, setFirstLoginClub] = useState<Club | null>(null)
   const [newPermanentPassword, setNewPermanentPassword] = useState('')
   const [confirmPermanentPassword, setConfirmPermanentPassword] = useState('')
   const [permPassError, setPermPassError] = useState('')
@@ -65,7 +71,7 @@ export default function Login({ search }: LoginProps = {}) {
   const [forgotNewPass, setForgotNewPass] = useState('')
   const [forgotConfirmPass, setForgotConfirmPass] = useState('')
   const [forgotError, setForgotError] = useState('')
-  const [forgotClubDoc, setForgotClubDoc] = useState<any>(null)
+  const [forgotClubDoc, setForgotClubDoc] = useState<Club | null>(null)
   const [forgotCooldown, setForgotCooldown] = useState(0)
   const [isForgotLoading, setIsForgotLoading] = useState(false)
 
@@ -112,14 +118,43 @@ export default function Login({ search }: LoginProps = {}) {
     }
   }, [])
 
+  const checkUserIsCompleted = (userDoc: Profile) => {
+    if (!userDoc) return false
+    if (userDoc.status === 'completed') return true
+    if (userDoc.onboarded === true || String(userDoc.onboarded) === 'true') return true
+    if (userDoc.username && String(userDoc.username).trim().length > 0) return true
+    if (userDoc.fullname && userDoc.dob) return true
+    if (userDoc.first_name && userDoc.last_name) return true
+    return false
+  }
+
+  const performFullUserLogin = (userDoc: Profile, userDocId: string, email?: string | null, photoURL?: string | null, displayName?: string | null) => {
+    localStorage.setItem('isaac_logged_in', 'true')
+    localStorage.setItem('isaac_uid', userDocId || userDoc.id || '')
+    localStorage.setItem('isaac_email', email || userDoc.email || '')
+    localStorage.setItem('isaac_username', userDoc.username || (displayName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '_'))
+    localStorage.setItem('isaac_fullname', userDoc.fullname || displayName || 'ISAAC User')
+    localStorage.setItem('isaac_institution', userDoc.institution || 'ISAAC Synergy Network')
+    localStorage.setItem('isaac_state', userDoc.state || 'India')
+    localStorage.setItem('isaac_bio', userDoc.bio || 'Exploring coordinates and studying spectral signatures of distant nebulae.')
+    localStorage.setItem('isaac_avatar', userDoc.avatar || photoURL || '')
+    localStorage.setItem('isaac_role', userDoc.role || 'Member')
+    localStorage.setItem('isaac_onboarded', 'true')
+    if (userDoc.banner) {
+      localStorage.setItem('isaac_banner', userDoc.banner)
+    }
+
+    if (userDoc.passkeys && Array.isArray(userDoc.passkeys) && userDoc.passkeys.length > 0) {
+      localStorage.setItem('isaac_has_passkey', 'true')
+    }
+
+    window.history.pushState(null, '', '/dashboard?role=user')
+    window.dispatchEvent(new Event('popstate'))
+  }
+
   // Load registration success toast message if redirected from onboarding
   useEffect(() => {
-    const regMsg = sessionStorage.getItem('isaac_reg_success_msg')
-    if (regMsg) {
-      setToast({ message: regMsg, type: 'success' })
-      setRegistrationNotice(regMsg)
-      sessionStorage.removeItem('isaac_reg_success_msg')
-    }
+    sessionStorage.removeItem('isaac_reg_success_msg')
 
     // Check if user just redirected back from Supabase OAuth
     const checkAuthSession = async () => {
@@ -224,39 +259,6 @@ export default function Login({ search }: LoginProps = {}) {
     checkAuthSession()
   }, [])
 
-  const checkUserIsCompleted = (userDoc: any) => {
-    if (!userDoc) return false
-    if (userDoc.status === 'completed') return true
-    if (userDoc.onboarded === true || userDoc.onboarded === 'true') return true
-    if (userDoc.username && String(userDoc.username).trim().length > 0) return true
-    if (userDoc.fullname && userDoc.dob) return true
-    if (userDoc.first_name && userDoc.last_name) return true
-    return false
-  }
-
-  const performFullUserLogin = (userDoc: any, userDocId: string, email?: string, photoURL?: string, displayName?: string) => {
-    localStorage.setItem('isaac_logged_in', 'true')
-    localStorage.setItem('isaac_uid', userDocId || userDoc.id || '')
-    localStorage.setItem('isaac_email', email || userDoc.email || '')
-    localStorage.setItem('isaac_username', userDoc.username || (displayName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '_'))
-    localStorage.setItem('isaac_fullname', userDoc.fullname || displayName || 'ISAAC User')
-    localStorage.setItem('isaac_institution', userDoc.institution || 'ISAAC Synergy Network')
-    localStorage.setItem('isaac_state', userDoc.state || 'India')
-    localStorage.setItem('isaac_bio', userDoc.bio || 'Exploring coordinates and studying spectral signatures of distant nebulae.')
-    localStorage.setItem('isaac_avatar', userDoc.avatar || photoURL || '')
-    localStorage.setItem('isaac_role', userDoc.role || 'Member')
-    localStorage.setItem('isaac_onboarded', 'true')
-    if (userDoc.banner) {
-      localStorage.setItem('isaac_banner', userDoc.banner)
-    }
-
-    if (userDoc.passkeys && Array.isArray(userDoc.passkeys) && userDoc.passkeys.length > 0) {
-      localStorage.setItem('isaac_has_passkey', 'true')
-    }
-
-    window.history.pushState(null, '', '/dashboard?role=user')
-    window.dispatchEvent(new Event('popstate'))
-  }
 
   const handleVerifyUserOtp = async (codeToVerify?: string) => {
     const code = (codeToVerify || userOtpCode).trim()
@@ -287,7 +289,7 @@ export default function Login({ search }: LoginProps = {}) {
         setUserOtpStatus('error')
         setUserOtpError(result.message || 'Invalid or expired verification code.')
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('OTP verification error:', err)
       setUserOtpStatus('error')
       setUserOtpError('Verification failed. Please check your code.')
@@ -311,7 +313,7 @@ export default function Login({ search }: LoginProps = {}) {
       } else {
         setUserOtpError(res.message || 'Failed to resend code.')
       }
-    } catch (err: any) {
+    } catch {
       setUserOtpError('Error resending code. Please retry.')
     } finally {
       setIsSendingUserOtp(false)
@@ -348,9 +350,9 @@ export default function Login({ search }: LoginProps = {}) {
         }
       })
       if (error) throw error
-    } catch (err: any) {
+    } catch (err) {
       console.error('Google Auth Error:', err)
-      setToast({ message: err?.message || 'Google Authentication failed', type: 'error' })
+      setToast({ message: (err instanceof Error && err.message) || 'Google Authentication failed', type: 'error' })
       setIsLoading(false)
     }
   }
@@ -365,14 +367,14 @@ export default function Login({ search }: LoginProps = {}) {
         }
       })
       if (error) throw error
-    } catch (err: any) {
+    } catch (err) {
       console.error('GitHub Auth Error:', err)
-      setToast({ message: err?.message || 'GitHub Authentication failed', type: 'error' })
+      setToast({ message: (err instanceof Error && err.message) || 'GitHub Authentication failed', type: 'error' })
       setIsLoading(false)
     }
   }
 
-  const performFullLogin = (clubDoc: any) => {
+  const performFullLogin = (clubDoc: Club) => {
     localStorage.setItem('isaac_logged_in', 'true')
     localStorage.setItem('isaac_role', 'Club Admin')
     localStorage.setItem('isaac_club_id', clubDoc.id)
@@ -447,7 +449,7 @@ export default function Login({ search }: LoginProps = {}) {
       }
 
       let authenticated = false
-      let clubDoc: any = null
+      let clubDoc: Club | null = null
       const inputHash = await hashPassword(cleanPass)
 
       for (const data of clubsList) {
@@ -515,7 +517,7 @@ export default function Login({ search }: LoginProps = {}) {
         setIsErrorShake(true)
         setTimeout(() => setIsErrorShake(false), 500)
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Club login error:', err)
       setToast({ message: 'Network authentication link error. Please try again.', type: 'error' })
     } finally {
@@ -552,7 +554,7 @@ export default function Login({ search }: LoginProps = {}) {
           setIsErrorShake(true)
           setTimeout(() => setIsErrorShake(false), 500)
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error('User 2FA verification error:', err)
         setToast({ message: 'An error occurred during verification. Please try again.', type: 'error' })
       } finally {
@@ -572,7 +574,7 @@ export default function Login({ search }: LoginProps = {}) {
       const passHash = await hashPassword(pendingPassword)
       let decryptedSecret = ''
       try {
-        decryptedSecret = await decryptData(pendingClub.two_factor_secret, passHash)
+        decryptedSecret = await decryptData(pendingClub.two_factor_secret ?? '', passHash)
       } catch (decryptErr) {
         console.error("2FA secret decryption failed:", decryptErr)
         setToast({ message: 'Authentication encryption failure. Access denied.', type: 'error' })
@@ -588,7 +590,7 @@ export default function Login({ search }: LoginProps = {}) {
         setIsErrorShake(true)
         setTimeout(() => setIsErrorShake(false), 500)
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('2FA verification error:', err)
       setToast({ message: 'An error occurred during verification. Please try again.', type: 'error' })
     } finally {
@@ -618,14 +620,14 @@ export default function Login({ search }: LoginProps = {}) {
       const credentialId = assertion.id
 
       const cachedUid = localStorage.getItem('isaac_uid') || localStorage.getItem('isaac_last_uid')
-      let matchingUser: any = null
+      let matchingUser: Profile | null = null
       let userDocId: string = ''
 
       if (cachedUid) {
         const { data } = await supabase.from('profiles').select('*').eq('id', cachedUid).maybeSingle()
         if (data) {
-          const registered = (Array.isArray(data.passkeys) ? data.passkeys : []) as any[]
-          const found = registered.find((pk: any) => pk.credentialId === credentialId)
+          const registered = readPasskeys(data.passkeys)
+          const found = registered.find(pk => pk.credentialId === credentialId)
           if (found) {
             matchingUser = data
             userDocId = data.id
@@ -637,8 +639,8 @@ export default function Login({ search }: LoginProps = {}) {
         const { data: allProfiles } = await supabase.from('profiles').select('*')
         if (allProfiles) {
           for (const userDoc of allProfiles) {
-            const registered = (Array.isArray(userDoc.passkeys) ? userDoc.passkeys : []) as any[]
-            const found = registered.find((pk: any) => pk.credentialId === credentialId)
+            const registered = readPasskeys(userDoc.passkeys)
+            const found = registered.find(pk => pk.credentialId === credentialId)
             if (found) {
               matchingUser = userDoc
               userDocId = userDoc.id
@@ -654,10 +656,10 @@ export default function Login({ search }: LoginProps = {}) {
 
       // Successful User Passkey Auth -> Passkeys serve as strong 2FA, directly perform full login
       performFullUserLogin(matchingUser, userDocId, matchingUser.email, matchingUser.avatar, matchingUser.fullname)
-    } catch (err: any) {
+    } catch (err) {
       console.error('User passkey login failed:', err)
-      let displayError = err.message || 'Passkey login failed.'
-      if (err.name === 'NotAllowedError' || displayError.includes('not allowed')) {
+      let displayError = (err instanceof Error && err.message) || 'Passkey login failed.'
+      if (err instanceof Error && err.name === 'NotAllowedError' || displayError.includes('not allowed')) {
         displayError = 'Passkey authentication was cancelled.'
       }
       setToast({ message: displayError, type: 'error' })
@@ -700,9 +702,9 @@ export default function Login({ search }: LoginProps = {}) {
         message: 'Permanent password established! Please sign in using your new credentials.',
         type: 'success'
       })
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to update permanent password:', err)
-      setPermPassError(err.message || 'Failed to update password. Please try again.')
+      setPermPassError((err instanceof Error && err.message) || 'Failed to update password. Please try again.')
     } finally {
       setIsSettingPermPass(false)
     }
@@ -739,7 +741,7 @@ export default function Login({ search }: LoginProps = {}) {
       } else {
         setForgotError(res.message)
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Forgot password OTP send error:', err)
       setForgotError('Failed to dispatch recovery code. Please retry.')
     } finally {
@@ -763,7 +765,7 @@ export default function Login({ search }: LoginProps = {}) {
       } else {
         setForgotError(res.message)
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error('Forgot OTP verify error:', err)
       setForgotError('Verification failed. Please try again.')
     } finally {
@@ -812,9 +814,9 @@ export default function Login({ search }: LoginProps = {}) {
         message: 'Password reset successfully! Please sign in using your new credentials.',
         type: 'success'
       })
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to reset password:', err)
-      setForgotError(err.message || 'Failed to update password. Please try again.')
+      setForgotError((err instanceof Error && err.message) || 'Failed to update password. Please try again.')
     } finally {
       setIsForgotLoading(false)
     }

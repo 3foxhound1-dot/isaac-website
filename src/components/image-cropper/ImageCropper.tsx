@@ -1,8 +1,56 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, useEffectEvent, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import ReactCrop, { centerCrop, makeAspectCrop, type Crop, type PixelCrop } from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import './ImageCropper.css'
+
+// ---------------------------------------------------------------------------
+// SVG Icons
+// ---------------------------------------------------------------------------
+const RotateLeftIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M1 4v6h6" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+  </svg>
+)
+const RotateRightIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M23 4v6h-6" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+  </svg>
+)
+const FlipHIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M12 2v20M16 6l4 6-4 6M8 6l-4 6 4 6" />
+  </svg>
+)
+const FlipVIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M2 12h20M6 8l6-4 6 4M6 16l6 4 6-4" />
+  </svg>
+)
+const ResetIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+  </svg>
+)
+const GridIcon = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" />
+    <line x1="9" y1="3" x2="9" y2="21" /><line x1="15" y1="3" x2="15" y2="21" />
+  </svg>
+)
+const ZoomInIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5">
+    <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+    <line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" />
+  </svg>
+)
+const ZoomOutIcon = () => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5">
+    <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+    <line x1="8" y1="11" x2="14" y2="11" />
+  </svg>
+)
 
 interface ImageCropperProps {
   imageSrc: string
@@ -56,9 +104,8 @@ const ImageCropper = ({
 
   // Mutable refs for event handlers (avoids stale closures)
   const scaleRef = useRef(1)
-  scaleRef.current = scale
-  const panRef = useRef({ x: 0, y: 0 })
-  panRef.current = { x: panX, y: panY }
+  useLayoutEffect(() => { scaleRef.current = scale }, [scale])
+  const [imageRatio, setImageRatio] = useState({ x: 1, y: 1 })
   const lastPointerRef = useRef({ x: 0, y: 0 })
 
   const effectiveAspect = circularCrop ? 1 : selectedAspect
@@ -186,25 +233,6 @@ const ImageCropper = ({
     }
   }, [])
 
-  // ---------------------------------------------------------------------------
-  // Keyboard shortcuts
-  // ---------------------------------------------------------------------------
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onCancel(); return }
-      if (e.key === 'Enter') { handleSave(); return }
-      if (e.key === '+' || e.key === '=') { setScale(s => Math.min(5, s + 0.1)); return }
-      if (e.key === '-') { setScale(s => Math.max(0.2, s - 0.1)); return }
-      if (e.key === 'r' || e.key === 'R') { setRotation(r => (r + 90) % 360); return }
-      if (e.key === 'g' || e.key === 'G') { setShowGrid(g => !g); return }
-      if (e.key === 'h' || e.key === 'H') { setFlipH(f => !f); return }
-      if (e.key === 'v' || e.key === 'V') { setFlipV(f => !f); return }
-      if (e.key === '0') { handleResetAll(); return }
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // ---------------------------------------------------------------------------
   // Fixed crop helpers — crop box is always centered, never user-adjustable
@@ -227,10 +255,11 @@ const ImageCropper = ({
 
   function onImageLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const { width, height } = e.currentTarget
+    setImageRatio({ x: e.currentTarget.naturalWidth / width, y: e.currentTarget.naturalHeight / height })
     computeFixedCrop(effectiveAspect, width, height)
   }
 
-  const handleResetAll = useCallback(() => {
+  const handleResetAll = () => {
     setScale(1)
     setPanX(0)
     setPanY(0)
@@ -240,7 +269,7 @@ const ImageCropper = ({
     if (imgRef.current) {
       computeFixedCrop(effectiveAspect, imgRef.current.width, imgRef.current.height)
     }
-  }, [effectiveAspect, computeFixedCrop])
+  }
 
   const handleAspectChange = (opt: AspectOption) => {
     setSelectedAspect(opt.value)
@@ -306,14 +335,13 @@ const ImageCropper = ({
   // Output size
   // ---------------------------------------------------------------------------
   const outputSize = useMemo(() => {
-    if (!imgRef.current || !completedCrop) return { w: 0, h: 0 }
-    const scaleX = imgRef.current.naturalWidth / imgRef.current.width
-    const scaleY = imgRef.current.naturalHeight / imgRef.current.height
+    if (!completedCrop) return { w: 0, h: 0 }
+    const { x: scaleX, y: scaleY } = imageRatio
     return {
       w: Math.round((completedCrop.width / scale) * scaleX),
       h: Math.round((completedCrop.height / scale) * scaleY)
     }
-  }, [completedCrop, scale])
+  }, [completedCrop, scale, imageRatio])
 
   // ---------------------------------------------------------------------------
   // Final crop export — accounts for pan offset
@@ -362,56 +390,25 @@ const ImageCropper = ({
     if (croppedDataUrl) onCropComplete(croppedDataUrl)
   }
 
+  const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === 'Escape') { onCancel(); return }
+    if (e.key === 'Enter') { handleSave(); return }
+    if (e.key === '+' || e.key === '=') { setScale(s => Math.min(5, s + 0.1)); return }
+    if (e.key === '-') { setScale(s => Math.max(0.2, s - 0.1)); return }
+    if (e.key === 'r' || e.key === 'R') { setRotation(r => (r + 90) % 360); return }
+    if (e.key === 'g' || e.key === 'G') { setShowGrid(g => !g); return }
+    if (e.key === 'h' || e.key === 'H') { setFlipH(f => !f); return }
+    if (e.key === 'v' || e.key === 'V') { setFlipV(f => !f); return }
+    if (e.key === '0') { handleResetAll(); return }
+  })
+  useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   // Image transform: translate for pan, then scale + flip + rotate
   const imgTransform = `translate(${panX}px, ${panY}px) scale(${flipH ? -scale : scale}, ${flipV ? -scale : scale}) rotate(${rotation}deg)`
 
-  // ---------------------------------------------------------------------------
-  // SVG Icons
-  // ---------------------------------------------------------------------------
-  const RotateLeftIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M1 4v6h6" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-    </svg>
-  )
-  const RotateRightIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M23 4v6h-6" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-    </svg>
-  )
-  const FlipHIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M12 2v20M16 6l4 6-4 6M8 6l-4 6 4 6" />
-    </svg>
-  )
-  const FlipVIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M2 12h20M6 8l6-4 6 4M6 16l6 4 6-4" />
-    </svg>
-  )
-  const ResetIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-    </svg>
-  )
-  const GridIcon = () => (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2">
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" />
-      <line x1="9" y1="3" x2="9" y2="21" /><line x1="15" y1="3" x2="15" y2="21" />
-    </svg>
-  )
-  const ZoomInIcon = () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5">
-      <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-      <line x1="11" y1="8" x2="11" y2="14" /><line x1="8" y1="11" x2="14" y2="11" />
-    </svg>
-  )
-  const ZoomOutIcon = () => (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5">
-      <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-      <line x1="8" y1="11" x2="14" y2="11" />
-    </svg>
-  )
 
   const content = (
     <div className="cropper-overlay" style={{ zIndex }} onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>

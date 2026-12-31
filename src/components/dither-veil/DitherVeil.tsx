@@ -777,7 +777,7 @@ const DitherVeil = ({
           viewUniforms.uMatte.value = edge.matte;
           viewUniforms.uKey.value = edge.plain ? 1 : 0;
         }
-      } catch {}
+      } catch { /* Cross-origin images may prevent sampling. Keep the default matte. */ }
       introStart = performance.now();
       wake();
     };

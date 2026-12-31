@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import './EventsCarousel.css'
 
 interface EventItem {
@@ -53,12 +53,6 @@ export default function EventsCarousel() {
     setActiveIndex((prev) => (prev - 1 + N) % N)
   }
 
-  const startAutoPlay = () => {
-    stopAutoPlay()
-    autoPlayTimerRef.current = window.setInterval(() => {
-      handleNext()
-    }, 8000)
-  }
 
   const stopAutoPlay = () => {
     if (autoPlayTimerRef.current) {
@@ -71,6 +65,13 @@ export default function EventsCarousel() {
     }
   }
 
+  const startAutoPlay = useCallback(() => {
+    stopAutoPlay()
+    autoPlayTimerRef.current = window.setInterval(() => {
+      setActiveIndex(prev => (prev + 1) % N)
+    }, 8000)
+  }, [N])
+
   const resetAutoPlayWithDelay = () => {
     stopAutoPlay()
     resumeTimeoutRef.current = window.setTimeout(() => {
@@ -82,7 +83,7 @@ export default function EventsCarousel() {
   useEffect(() => {
     startAutoPlay()
     return () => stopAutoPlay()
-  }, [])
+  }, [startAutoPlay])
 
   // Listen to Escape key to close modal
   useEffect(() => {

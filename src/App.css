@@ -1,6 +1,5 @@
-/* ══════════════════════════════════════════════════════════════════════════
-   GLOBAL ANIMATION SYSTEM (SHARED BY ALL PAGES)
-   ══════════════════════════════════════════════════════════════════════════ */
+@import './motion.css';
+@import './atmosphere.css';
 
 /* ── HERO ENTRANCE KEYFRAMES ── */
 @keyframes heroFadeUp {
@@ -69,6 +68,7 @@
 
 .app-container {
   --page-accent: #f6d7a2;
+  --fade-dots: radial-gradient(color-mix(in srgb, var(--page-accent) 9%, transparent) .65px, transparent 1px) 0 0 / 12px 12px;
   position: relative;
   z-index: 1;
   width: 100%;
@@ -79,7 +79,7 @@
 .app-container:is([data-page="/login"], [data-page="/events"], [data-page="/gallery"]) {
   --page-accent: #abc9ec;
 }
-.app-container:is([data-page="/clubs"], [data-page="/resources"], [data-page="/constellations"], [data-page="/faq"], [data-page="/publications"]) {
+.app-container:is([data-page="/clubs"], [data-page="/faq"], [data-page="/publications"]) {
   --page-accent: #a5d1ca;
 }
 
@@ -154,10 +154,7 @@
   animation: pageFadeInOnly 0.2s ease-out forwards;
 }
 
-/* Constellations page uses natural scroll to allow reaching the footer */
-.app-container.constellations-active {
-  min-height: 100vh;
-}
+
 
 /* ──────────────────────────────────────────────────────────────────────────
    PUBLIC PROFILES STICKY FOOTER LAYOUT
@@ -174,8 +171,6 @@
 .about-route-layout,
 .clubs-route-layout,
 .events-route-layout,
-.resources-route-layout,
-.constellations-route-layout,
 .gallery-route-layout,
 .publications-route-layout {
   display: flex;

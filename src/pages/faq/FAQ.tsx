@@ -4,7 +4,7 @@ import './FAQ.css'
 const questions = [
   {
     question: 'How do I find a club near me?',
-    answer: <>Search the <a href="/clubs">club directory</a> by city, college or club name. Choose a result to see how to get in touch. You can also select a marker on the globe to browse clubs in that area.</>,
+    answer: <>Search the <a href="/clubs">club directory</a> by city, college or club name. Choose a result to see how to get in touch. You can also select a marker on the map to browse clubs in that area.</>,
   },
   {
     question: 'How can our club join ISAAC?',
@@ -24,7 +24,7 @@ const questions = [
   },
   {
     question: 'How do I correct a club listing?',
-    answer: <>Email <a href="mailto:contact@isaac.space">contact@isaac.space</a> with your club’s name, institution and the change you’d like us to make. For a new logo, include a clear image or a link to the original.</>,
+    answer: <>Email <a href="mailto:isaac.astro.india@gmail.com">isaac.astro.india@gmail.com</a> with your club’s name, institution and the change you’d like us to make. For a new logo, include a clear image or a link to the original.</>,
   },
 ]
 
@@ -45,7 +45,7 @@ export default function FAQ() {
             <p>{answer}</p>
           </details>
         ))}
-        <p>Still have a question? <a href="mailto:contact@isaac.space">Email ISAAC</a></p>
+        <p>Still have a question? <a href="mailto:isaac.astro.india@gmail.com">Email ISAAC</a></p>
       </section>
     </main>
   )

@@ -45,39 +45,39 @@ export default function Dropdown<T>({
   const dropdownRef = useRef<HTMLDivElement>(null)
   const portalRef = useRef<HTMLDivElement>(null)
 
-  const updateCoords = () => {
-    if (dropdownRef.current) {
-      const rect = dropdownRef.current.getBoundingClientRect()
-      
-      const isCountrySelector = className.includes('country-code-selector')
-      const menuWidth = isCountrySelector ? 260 : rect.width
-      const menuHeight = 240 // Max height estimate
-      
-      const spaceBelow = window.innerHeight - rect.bottom
-      const spaceAbove = rect.top
-      
-      const openUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow
-      
-      let left = rect.left
-      if (left + menuWidth > window.innerWidth) {
-        left = Math.max(10, rect.right - menuWidth)
-      }
-      if (left < 0) left = 10
-
-      const top = openUpward 
-        ? rect.top - menuHeight - 6 
-        : rect.bottom + 6
-
-      setCoords({
-        top,
-        left,
-        width: menuWidth,
-        openUpward
-      })
-    }
-  }
 
   useEffect(() => {
+    const updateCoords = () => {
+      if (dropdownRef.current) {
+        const rect = dropdownRef.current.getBoundingClientRect()
+
+        const isCountrySelector = className.includes('country-code-selector')
+        const menuWidth = isCountrySelector ? 260 : rect.width
+        const menuHeight = 240 // Max height estimate
+
+        const spaceBelow = window.innerHeight - rect.bottom
+        const spaceAbove = rect.top
+
+        const openUpward = spaceBelow < menuHeight && spaceAbove > spaceBelow
+
+        let left = rect.left
+        if (left + menuWidth > window.innerWidth) {
+          left = Math.max(10, rect.right - menuWidth)
+        }
+        if (left < 0) left = 10
+
+        const top = openUpward
+          ? rect.top - menuHeight - 6
+          : rect.bottom + 6
+
+        setCoords({
+          top,
+          left,
+          width: menuWidth,
+          openUpward
+        })
+      }
+    }
     if (isOpen) {
       updateCoords()
       window.addEventListener('scroll', updateCoords, true)
@@ -87,7 +87,7 @@ export default function Dropdown<T>({
       window.removeEventListener('scroll', updateCoords, true)
       window.removeEventListener('resize', updateCoords)
     }
-  }, [isOpen])
+  }, [isOpen, className])
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {

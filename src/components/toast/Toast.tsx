@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useCallback, useState } from 'react'
 import './Toast.css'
 
 export type ToastType = 'success' | 'error' | 'info'
@@ -16,20 +16,16 @@ export default function Toast({ message, type = 'info', duration = 4000, onClose
   const [startX, setStartX] = useState(0)
   const [dragOffset, setDragOffset] = useState(0)
 
+  const handleClose = useCallback(() => setIsExiting(true), [])
+  const finishClose = useEffectEvent(onClose)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      handleClose()
-    }, duration)
-
+    if (isExiting) {
+      const exit = setTimeout(() => finishClose(), 300)
+      return () => clearTimeout(exit)
+    }
+    const timer = setTimeout(handleClose, duration)
     return () => clearTimeout(timer)
-  }, [duration])
-
-  const handleClose = () => {
-    setIsExiting(true)
-    setTimeout(() => {
-      onClose()
-    }, 300) // matches transition exit animation duration
-  }
+  }, [isExiting, duration, handleClose])
 
   // Handle swipe-to-dismiss gesture tracking
   useEffect(() => {
@@ -65,7 +61,7 @@ export default function Toast({ message, type = 'info', duration = 4000, onClose
       window.removeEventListener('touchmove', handleTouchMove)
       window.removeEventListener('touchend', handleDragEnd)
     }
-  }, [isDragging, startX, dragOffset])
+  }, [isDragging, startX, dragOffset, handleClose])
 
   const handleDragStart = (clientX: number) => {
     setIsDragging(true)

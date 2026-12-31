@@ -165,5 +165,19 @@
     width: 38px;
     height: 38px;
   }
+
+  .minimal-viewer-gallery-stage .morph-slider-caption {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    max-width: none;
+  }
+
+  .minimal-viewer-gallery-stage .morph-slider-caption-text {
+    width: 100%;
+    box-sizing: border-box;
+    font-size: 13px;
+    padding: 9px 12px;
+  }
 }
 

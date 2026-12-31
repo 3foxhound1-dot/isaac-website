@@ -77,11 +77,11 @@ export async function deleteClubAccount(
       success: true,
       message: data.message || 'Account successfully deleted.',
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error('Error invoking delete-club-account:', err)
     return {
       success: false,
-      message: err.message || 'Network error while attempting account deletion.',
+      message: (err instanceof Error && err.message) || 'Network error while attempting account deletion.',
     }
   }
 }

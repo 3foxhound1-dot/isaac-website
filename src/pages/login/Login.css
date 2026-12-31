@@ -13,7 +13,9 @@
   display: grid;
   grid-template-columns: 53% 47%;
   align-items: center;
-  background: var(--ink);
+  background:
+    radial-gradient(ellipse 48% 68% at 76% 48%, rgba(171, 201, 236, 0.058), transparent 72%),
+    var(--ink);
   color: var(--ivory);
   font: 400 1rem/1.6 Montserrat, sans-serif;
   color-scheme: dark;
@@ -192,6 +194,9 @@
     flex-direction: column;
     justify-content: flex-start;
     padding: clamp(218px, 33svh, 330px) 0 68px;
+    background:
+      radial-gradient(ellipse 78% 52% at 50% 68%, rgba(171, 201, 236, 0.052), transparent 72%),
+      var(--ink);
   }
   .login-landscape { inset: 0; }
   .login-landscape picture { display: block; height: clamp(285px, 42svh, 410px); }

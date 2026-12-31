@@ -1,11 +1,27 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import CookieConsent from '../../components/cookie-consent/CookieConsent'
 import { clubRegistrationUrl } from '../../forms'
-import { useMediaViewer } from '../../components/media-viewer'
-import { hasLocation, useDirectory, type Club } from './directory'
+import ClubMap from './ClubMap'
+import { onMap, useDirectory, type Club } from './directory'
 import './Clubs.css'
 
-const ClubMap = lazy(() => import('./ClubMap'))
+function parentInstitute(name: string) {
+  return name
+    .replace(/^IISER /, 'Indian Institute of Science Education and Research, ')
+    .replace(/^IIT \(ISM\) Dhanbad$/, 'Indian Institute of Technology (Indian School of Mines), Dhanbad')
+    .replace(/^IIT \(BHU\) Varanasi$/, 'Indian Institute of Technology (BHU), Varanasi')
+    .replace(/^IIT /, 'Indian Institute of Technology, ')
+    .replace(/^IIIT Surat$/, 'Indian Institute of Information Technology Surat')
+    .replace(/^NIT /, 'National Institute of Technology, ')
+    .replace(/^VNIT Nagpur$/, 'Visvesvaraya National Institute of Technology, Nagpur')
+    .replace(/^IISc Bengaluru$/, 'Indian Institute of Science, Bengaluru')
+    .replace(/^IIST$/, 'Indian Institute of Space Science and Technology')
+    .replace(/^IACS Kolkata$/, 'Indian Association for the Cultivation of Science, Kolkata')
+    .replace(/^NISER Bhubaneswar$/, 'National Institute of Science Education and Research, Bhubaneswar')
+    .replace(/^IIM /, 'Indian Institute of Management, ')
+    .replace(/^BITS Pilani, /, 'Birla Institute of Technology and Science, Pilani · ')
+}
+
 function Arrow({ external = false }: { external?: boolean }) {
   return <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
     <path d={external ? 'M4 16 16 4M5 4h11v11' : 'M2 10h16m-7-7 7 7-7 7'} />
@@ -28,18 +44,18 @@ function ClubImage({ club }: { club: Club }) {
 }
 
 function ClubLinks({ club }: { club: Club }) {
-  const { openImage } = useMediaViewer()
-  const logo = club.logo
   const website = club.website?.trim()
   const instagram = club.instagram?.trim()
   return (
     <div className="directory-info">
+      {parentInstitute(club.institution) !== club.institution && (
+        <p className="directory-parent"><span>Parent institute</span>{parentInstitute(club.institution)}</p>
+      )}
       {club.description && <p>{club.description}</p>}
       <div className="directory-links">
-        {logo && <button type="button" onClick={() => openImage(logo, club.club_name + ' logo')}>View logo</button>}
         {club.username && <a href={'/club/' + encodeURIComponent(club.username)}>Club profile <Arrow /></a>}
         {club.email && <a href={'mailto:' + club.email}>{club.email} <Arrow external /></a>}
-        {!club.email && !club.username && <a href={'mailto:contact@isaac.space?subject=' + encodeURIComponent('Contact ' + club.club_name)}>Ask ISAAC for an introduction <Arrow external /></a>}
+        {!club.email && !club.username && <a href={'mailto:isaac.astro.india@gmail.com?subject=' + encodeURIComponent('Contact ' + club.club_name)}>Ask ISAAC for an introduction <Arrow external /></a>}
         {club.linkedin && <a href={club.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn <Arrow external /></a>}
         {website && <a href={/^(https?:\/\/|mailto:)/i.test(website) ? website : (website.includes('@') ? 'mailto:' : 'https://') + website}
           target="_blank" rel="noopener noreferrer">Website <Arrow external /></a>}
@@ -75,6 +91,7 @@ function optionsFor(clubs: Club[], field: 'state' | 'institution') {
 
 export default function Clubs() {
   const { clubs, status, retry } = useDirectory()
+  const end = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState<string[]>([])
   const [page, setPage] = useState(0)
   const [query, setQuery] = useState('')
@@ -95,7 +112,7 @@ export default function Clubs() {
   const words = normalise(query).trim().split(/\s+/)
   const matches = local.filter(club => {
     if (campus && club.institution !== campus) return false
-    const text = normalise([club.club_name, club.short_name, club.institution, club.city, club.state].join(' '))
+    const text = normalise([club.club_name, club.short_name, club.institution, parentInstitute(club.institution), club.city, club.state].join(' '))
     return words.every(word => text.includes(word))
   })
   const filtered = area.length ? matches.filter(club => area.includes(club.id)) : matches
@@ -105,8 +122,22 @@ export default function Clubs() {
   const start = current * perPage
   const visible = filtered.slice(start, start + perPage)
   const active = filtered.find(club => club.id === selected)
-  const mapped = filtered.filter(hasLocation)
+  const mapped = filtered.filter(onMap)
+  const cities = [...new Set(filtered.map(club => club.city))]
+  const location = cities.length === 1 ? cities[0] : cities.length + ' cities'
   const filtering = Boolean(area.length || region || campus || query.trim())
+
+  useEffect(() => {
+    const banner = end.current
+    if (!banner || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      banner.classList.add('in-view')
+      observer.disconnect()
+    }, { threshold: .1 })
+    observer.observe(banner)
+    return () => observer.disconnect()
+  }, [])
 
   function clearSelection() {
     setSelected(null)
@@ -126,12 +157,17 @@ export default function Clubs() {
     search.current?.focus({ preventScroll: true })
   }
 
-  function choose(ids: string[]) {
-    setArea(ids.length > 1 ? ids : [])
-    setSelected(ids.length === 1 ? ids[0] : null)
-    const index = matches.findIndex(club => club.id === ids[0])
-    setPage(ids.length === 1 && index >= 0 ? Math.floor(index / perPage) : 0)
-    if (ids.length) requestAnimationFrame(() => {
+  function choose(group: Club[]) {
+    if (!group.length) {
+      reset()
+      return
+    }
+    const ids = group.map(club => club.id)
+    const same = ids.length === area.length && ids.every(id => area.includes(id))
+    setArea(same ? [] : ids)
+    setSelected(!same && ids.length === 1 ? ids[0] : null)
+    setPage(0)
+    if (!same) requestAnimationFrame(() => {
       const target = results.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]') ?? results.current?.querySelector('button')
       target?.focus({ preventScroll: true })
       target?.scrollIntoView({ block: 'nearest' })
@@ -153,17 +189,11 @@ export default function Clubs() {
       <div className="directory-layout">
         <header className="directory-intro">
           <h1>Find a club</h1>
-          <p>Explore {clubs.length} astronomy clubs across India and get in touch with students near you.</p>
+          <p>Explore {clubs.length} astronomy clubs across India. Find your campus or get in touch with a club near you.</p>
         </header>
 
         <section className="directory-map" aria-label="Club locations">
-          <Suspense fallback={<p role="status">Loading globe…</p>}>
-            <ClubMap clubs={mapped} active={active} filtered={filtering} onSelect={id => {
-              if (id) choose([id])
-              else if (filtering || active) clearFilters()
-            }} onGroup={choose} />
-          </Suspense>
-          <p className="atlas-note">Drag to rotate. Select a marker to explore nearby clubs.</p>
+          <ClubMap clubs={mapped} active={active} area={area} onSelect={choose} />
           {filtered.length > mapped.length && <p className="directory-unmapped">Some clubs have no map location.</p>}
         </section>
 
@@ -184,10 +214,23 @@ export default function Clubs() {
             setInstitution(value)
             clearSelection()
           }} />
+          {area.length > 0 && cities.length > 1 && (
+            <div className="directory-cities" role="group" aria-label="Narrow results to a city">
+              {cities.sort().map(city => (
+                <button key={city} type="button" onClick={() => choose(filtered.filter(club => club.city === city))}>
+                  {city}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="directory-summary">
-          <span role="status">{area.length ? 'Map selection · ' : ''}{filtered.length ? (start + 1) + '–' + (start + visible.length) + ' of ' : ''}{filtered.length} {filtered.length === 1 ? 'club' : 'clubs'}</span>
+          <span role="status">
+            {area.length ? location + ' · ' : ''}
+            {last > 0 && (start + 1) + '–' + (start + visible.length) + ' of '}
+            {filtered.length} {filtered.length === 1 ? 'club' : 'clubs'}
+          </span>
           {filtering && <button type="button" onClick={reset}>Clear filters</button>}
           {last > 0 && <div className="directory-paging">
             <button type="button" disabled={!current} aria-label="Previous clubs" onClick={() => { setPage(current - 1); setSelected(null) }}><Arrow /></button>
@@ -209,10 +252,10 @@ export default function Clubs() {
                   <ClubImage club={club} />
                   <span className="directory-name">
                     <strong>{club.club_name}</strong>
-                    <span>{club.institution}</span>
+                    <span className="directory-institute"><span className="directory-sr">Parent institute, </span>{club.institution}</span>
                     <small>{[club.city, club.state].filter(Boolean).join(', ')}</small>
                   </span>
-                  <span className="directory-view">{club === active ? '−' : '+'}</span>
+                  <span className="directory-view" aria-hidden="true">+</span>
                 </button>
                 {club === active && <ClubLinks club={club} />}
               </li>
@@ -221,11 +264,11 @@ export default function Clubs() {
         )}
 
         <div className="directory-notice">
-          {status === 'error' && <>Showing the saved directory. <button type="button" onClick={retry}>Check for updates</button></>}
+          {status === 'error' && <>December 2026 directory · <button type="button" onClick={retry}>Check for updates</button></>}
           {status === 'loading' && 'Checking for new listings…'}
         </div>
       </div>
-      <div className="directory-end">
+      <div ref={end} className="directory-end">
         <figure>
           <img src="/images/clubs/jamieson-celestial-atlas-plate-1.jpg" alt="Northern celestial hemisphere star chart with constellation figures from Alexander Jamieson's Celestial Atlas" loading="lazy" width={1400} height={1167} />
           <figcaption>A Celestial Atlas, Plate 1, Alexander Jamieson, 1822</figcaption>
@@ -239,7 +282,6 @@ export default function Clubs() {
           </nav>
         </section>
       </div>
-      <div className="atlas-credit">Locations are approximate. Milky Way panorama · <a href="https://www.eso.org/public/images/eso0932a/">ESO/S. Brunier</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
       <CookieConsent />
     </main>
   )

@@ -1,17 +1,12 @@
-import { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react'
-import Galaxy from './components/background/Galaxy'
+import { useState, useSyncExternalStore, useEffect, useEffectEvent, useRef, useCallback, Suspense, lazy } from 'react'
 import Home from './pages/home/Home'
 import Navbar from './components/navbar/navbar'
 import Footer from './components/footer/footer'
 import About from './pages/about/About'
 import { clubRegistrationUrl } from './forms'
-import UserProfile from './pages/profile/UserProfile'
-import ClubProfile from './pages/club-profile/ClubProfile'
 import Events from './pages/events/Events'
-import Resources from './pages/resources/Resources'
 import Gallery from './pages/gallery/Gallery'
 import Publications from './pages/publications/Publications'
-import Constellations from './pages/constellations/Constellations'
 import Team from './pages/team/Team'
 import FAQ from './pages/faq/FAQ'
 import Privacy from './pages/privacy/Privacy'
@@ -19,12 +14,15 @@ import Terms from './pages/terms/Terms'
 import CookieConsent from './components/cookie-consent/CookieConsent'
 import NotFound from './pages/not-found/NotFound'
 import ErrorBoundary from './components/error-boundary/ErrorBoundary'
-import { supabase } from './supabase'
 import { usePerformanceTier } from './hooks/usePerformanceTier'
-import { MediaViewerProvider, MediaViewerModal } from './components/media-viewer'
+import { MediaViewerProvider, useMediaViewer } from './components/media-viewer'
 import { LoadingProvider, AuroraSuspenseFallback } from './components/aurora-loader'
 import './App.css'
 
+const Galaxy = lazy(() => import('./components/background/Galaxy'))
+const MediaViewerModal = lazy(() => import('./components/media-viewer/MediaViewerModal'))
+const UserProfile = lazy(() => import('./pages/profile/UserProfile'))
+const ClubProfile = lazy(() => import('./pages/club-profile/ClubProfile'))
 const Clubs = lazy(() => import('./pages/clubs/Clubs'))
 const Login = lazy(() => import('./pages/login/Login'))
 const UserOnboarding = lazy(() => import('./pages/onboarding/UserOnboarding'))
@@ -51,29 +49,78 @@ function shouldShowInitialLoader(): boolean {
   }
 }
 
+function transitionRoute(update: () => void) {
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    update()
+    return
+  }
+
+  // A rapid second navigation can supersede the first snapshot. The browser
+  // will still run the update callback, so never replay it or push history twice.
+  const transition = document.startViewTransition(update)
+  transition.ready.catch(error => {
+    if (error.name !== 'AbortError') console.warn('Page transition skipped', error)
+  })
+}
+
+// History writes do not emit popstate. Publish them to React as one URL
+// snapshot so a redirect can never render a new path with stale parameters.
+function subscribeRoute(notify: () => void) {
+  window.addEventListener('isaac:route', notify)
+  return () => window.removeEventListener('isaac:route', notify)
+}
+
+function publishRoute() {
+  window.dispatchEvent(new Event('isaac:route'))
+}
+
+function redirectResources() {
+  const url = new URL(window.location.href)
+  if (url.pathname !== '/resources' && url.pathname !== '/resources/') return false
+  url.pathname = '/publications'
+  url.searchParams.delete('type')
+  window.history.replaceState(window.history.state, '', url)
+  return true
+}
+
+function routeSnapshot() {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  return window.location.origin + path + window.location.search
+}
+
+function subscribeSession(notify: () => void) {
+  const stop = subscribeRoute(notify)
+  window.addEventListener('storage', notify)
+  return () => {
+    stop()
+    window.removeEventListener('storage', notify)
+  }
+}
+
+function loggedInSnapshot() {
+  return localStorage.getItem('isaac_logged_in') === 'true'
+}
+
+function ActiveViewer() {
+  const { isOpen } = useMediaViewer()
+  return isOpen ? <Suspense fallback={null}><MediaViewerModal /></Suspense> : null
+}
+
 function App() {
   const [initialLoaderVisible, setInitialLoaderVisible] = useState<boolean>(shouldShowInitialLoader)
   const isIntroVisitRef = useRef<boolean>(new URLSearchParams(window.location.search).has('intro'))
 
-  // Keep track of the current URL path for custom SPA routing
-  const [currentPath, setCurrentPath] = useState(() => {
-    if (window.location.pathname === '/' && !shouldShowInitialLoader()) {
-      return '/home'
-    }
-    return window.location.pathname
-  })
-  const [currentSearch, setCurrentSearch] = useState(() => {
-    if (window.location.pathname === '/' && !shouldShowInitialLoader()) {
-      return stripIntroSearch(window.location.search)
-    }
-    return window.location.search
-  })
+  const route = new URL(useSyncExternalStore(subscribeRoute, routeSnapshot))
+  const signedIn = useSyncExternalStore(subscribeSession, loggedInSnapshot)
+  const skipIntro = route.pathname === '/' && !initialLoaderVisible
+  const currentPath = skipIntro ? '/home' : route.pathname
+  const currentSearch = skipIntro ? stripIntroSearch(route.search) : route.search
   const perfTier = usePerformanceTier()
 
   // Check if currentPath is a dynamic user profile route
   const getProfileUsername = (path: string): string | null => {
     const segments = path.split('/').filter(Boolean)
-    const systemPages = ['home', 'clubs', 'about', 'login', 'onboarding', 'dashboard', 'events', 'resources', 'gallery', 'publications', 'constellations', 'team', 'club', 'faq', 'privacy', 'terms']
+    const systemPages = ['home', 'clubs', 'about', 'login', 'onboarding', 'dashboard', 'events', 'resources', 'gallery', 'publications', 'team', 'club', 'faq', 'privacy', 'terms']
     if (segments.length === 1 && !systemPages.includes(segments[0])) {
       const role = localStorage.getItem('isaac_role') || ''
       if (role === 'Club Admin') {
@@ -113,10 +160,10 @@ function App() {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const minDelayMs = isIntroVisitRef.current
-      ? (prefersReduced ? 200 : 2000)
-      : (prefersReduced ? 150 : 1100)
-    const failsafeMs = 3500
+    const minDelayMs = prefersReduced ? 200 : 2500
+    // Allow genuinely slow initial loads (>3s) to finish naturally; only bail out if a resource hangs.
+    const failsafeMs = 20000
+
 
     let minTimerId: number | null = null
     let failsafeTimerId: number | null = null
@@ -155,11 +202,10 @@ function App() {
 
       if (currentPathname === '/') {
         window.history.replaceState(null, '', '/home' + cleanedSearch + window.location.hash)
-        setCurrentPath('/home')
-        setCurrentSearch(cleanedSearch)
+        publishRoute()
       } else if (hadIntro) {
         window.history.replaceState(null, '', currentPathname + cleanedSearch + window.location.hash)
-        setCurrentSearch(cleanedSearch)
+        publishRoute()
       }
 
       setInitialLoaderVisible(false)
@@ -222,40 +268,39 @@ function App() {
     isIntroVisitRef.current = false
   }, [])
 
-  // Redirect bare /resources or /constellations if entered directly
   useEffect(() => {
-    if (window.location.pathname === '/constellations') {
-      window.history.replaceState(null, '', '/resources?type=constellations')
-      setCurrentPath('/resources')
-      setCurrentSearch('?type=constellations')
-    } else if (window.location.pathname === '/resources' && !window.location.search) {
-      window.history.replaceState(null, '', '/resources?type=all-resources')
-      setCurrentSearch('?type=all-resources')
-    }
+    if (redirectResources()) publishRoute()
   }, [])
+
+  // The browser processes fragments before React has mounted these sections.
+  useEffect(() => {
+    if (currentPath !== '/about' && currentPath !== '/publications') return
+    const hash = window.location.hash
+    if (!hash || initialLoaderVisible) return
+    let cancelled = false
+    void document.fonts.ready.then(() => {
+      if (!cancelled && window.location.hash === hash) {
+        document.getElementById(hash.slice(1))?.scrollIntoView()
+      }
+    })
+    return () => { cancelled = true }
+  }, [currentPath, initialLoaderVisible])
+
+  // In-page history is handled by the destination section. A page-wide
+  // crossfade would obscure its scroll position and interrupt keyboard focus.
+  const isSamePage = useEffectEvent(() =>
+    window.location.pathname === currentPath && window.location.search === currentSearch
+  )
 
   // Synchronize history state and links click interception
   useEffect(() => {
     const handlePopState = () => {
+      if (isSamePage()) return
       const applyPop = () => {
-        let p = window.location.pathname
-        let s = window.location.search
-        if (p === '/constellations') {
-          p = '/resources'
-          s = '?type=constellations'
-          window.history.replaceState(null, '', '/resources?type=constellations')
-        } else if (p === '/resources' && !s) {
-          s = '?type=all-resources'
-          window.history.replaceState(null, '', '/resources?type=all-resources')
-        }
-        setCurrentPath(p)
-        setCurrentSearch(s)
+        redirectResources()
+        publishRoute()
       }
-      if (document.startViewTransition) {
-        document.startViewTransition(applyPop)
-      } else {
-        applyPop()
-      }
+      transitionRoute(applyPop)
     }
 
     const handleLinkClick = (e: MouseEvent) => {
@@ -266,6 +311,7 @@ function App() {
         const url = new URL(anchor.href)
         if (url.origin === window.location.origin) {
           const path = url.pathname
+          if (url.hash && path === location.pathname && url.search === location.search) return
           
           const isClubProfile = getClubProfileUsername(path) !== null
           const isProfile = getProfileUsername(path) !== null
@@ -279,7 +325,6 @@ function App() {
                            path === '/resources' || 
                            path === '/gallery' || 
                            path === '/publications' || 
-                           path === '/constellations' || 
                            path === '/team' ||
                            path === '/faq' ||
                            path === '/privacy' ||
@@ -290,70 +335,72 @@ function App() {
             e.preventDefault()
 
             const applyRoute = () => {
-              let targetPath = path
-              let targetSearch = url.search
-              if (path === '/constellations') {
-                targetPath = '/resources'
-                targetSearch = '?type=constellations'
-              } else if (path === '/resources' && !targetSearch) {
-                targetSearch = '?type=all-resources'
-              }
-
-              window.history.pushState(null, '', targetPath + targetSearch + url.hash)
-              setCurrentPath(targetPath)
-              setCurrentSearch(targetSearch)
+              window.history.pushState(null, '', path + url.search + url.hash)
+              redirectResources()
+              publishRoute()
               window.scrollTo(0, 0)
 
-              // If there's a hash, scroll to it
-              if (url.hash) {
-                setTimeout(() => {
-                  const el = document.getElementById(url.hash.slice(1))
-                  if (el) el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-                }, 100)
+              // Home, Events, About and Publications follow their own fragments on mount.
+              if (url.hash && !['/home', '/events', '/about', '/publications'].includes(path)) {
+                requestAnimationFrame(() => document.getElementById(url.hash.slice(1))?.scrollIntoView({
+                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                }))
               }
             }
 
-            // Use View Transitions API for smooth cross-fade when supported
-            if (document.startViewTransition) {
-              document.startViewTransition(applyRoute)
-            } else {
-              applyRoute()
-            }
+            transitionRoute(applyRoute)
           }
         }
       }
     }
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
-      const role = localStorage.getItem('isaac_role')
-      // If user account is logged out or session terminated:
-      if (isLoggedIn && role === 'user' && (event === 'SIGNED_OUT' || (!session && event === 'INITIAL_SESSION'))) {
-        localStorage.removeItem('isaac_logged_in')
-        localStorage.removeItem('isaac_uid')
-        localStorage.removeItem('isaac_email')
-        localStorage.removeItem('isaac_fullname')
-        localStorage.removeItem('isaac_avatar')
-        localStorage.removeItem('isaac_onboarded')
-        sessionStorage.setItem('isaac_toast_notice', 'Auth account session has been terminated.')
-        setCurrentPath('/home')
-        window.history.pushState(null, '', '/home')
-      }
-    })
-
     window.addEventListener('popstate', handlePopState)
     document.addEventListener('click', handleLinkClick)
 
     return () => {
-      authListener.subscription.unsubscribe()
       window.removeEventListener('popstate', handlePopState)
       document.removeEventListener('click', handleLinkClick)
     }
   }, [])
 
+  // Public visitors do not need the database client just to read a page.
+  const watchSession = currentPath === '/login' || signedIn
+    || route.searchParams.has('code') || window.location.hash.includes('access_token=')
+  useEffect(() => {
+    if (!watchSession) return
+    let cancelled = false
+    let unsubscribe: (() => void) | undefined
+    async function subscribe() {
+      const { supabase } = await import('./supabase')
+      if (cancelled) return
+      const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+        const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
+        const role = localStorage.getItem('isaac_role')
+        // If user account is logged out or session terminated:
+        if (isLoggedIn && role === 'user' && (event === 'SIGNED_OUT' || (!session && event === 'INITIAL_SESSION'))) {
+          localStorage.removeItem('isaac_logged_in')
+          localStorage.removeItem('isaac_uid')
+          localStorage.removeItem('isaac_email')
+          localStorage.removeItem('isaac_fullname')
+          localStorage.removeItem('isaac_avatar')
+          localStorage.removeItem('isaac_onboarded')
+          sessionStorage.setItem('isaac_toast_notice', 'Auth account session has been terminated.')
+          window.history.pushState(null, '', '/home')
+          publishRoute()
+        }
+      })
+      unsubscribe = () => authListener.subscription.unsubscribe()
+    }
+    void subscribe().catch(error => console.error('Session listener unavailable', error))
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [watchSession])
+
   // Route protections and redirection logic
   useEffect(() => {
-    const isLoggedIn = localStorage.getItem('isaac_logged_in') === 'true'
+    const isLoggedIn = signedIn
     const isOnboarded = localStorage.getItem('isaac_onboarded') === 'true'
     const role = localStorage.getItem('isaac_role') || ''
     const isClub = role === 'Club Admin'
@@ -366,8 +413,7 @@ function App() {
     if (isLoggedIn && isClub && (currentPath === '/login' || currentPath === '/onboarding')) {
       const target = `/club/${clubUser}?dashboard=true`
       window.history.replaceState(null, '', target)
-      setCurrentPath(`/club/${clubUser}`)
-      setCurrentSearch('?dashboard=true')
+      publishRoute()
       return
     }
 
@@ -375,8 +421,7 @@ function App() {
     if (isLoggedIn && isClub && currentPath === '/dashboard') {
       const target = `/club/${clubUser}?dashboard=true`
       window.history.replaceState(null, '', target)
-      setCurrentPath(`/club/${clubUser}`)
-      setCurrentSearch('?dashboard=true')
+      publishRoute()
       return
     }
 
@@ -384,13 +429,20 @@ function App() {
     if (isClubDashPath) {
       if (!isLoggedIn || !isClub || clubUser.toLowerCase() !== (currentClubHandle || '').toLowerCase()) {
         window.history.replaceState(null, '', '/login?role=club')
-        setCurrentPath('/login')
-        setCurrentSearch('?role=club')
+        publishRoute()
         return
       }
     }
 
     const onboardingRole = new URLSearchParams(currentSearch || window.location.search).get('role')
+    if (currentPath === '/onboarding' && !onboardingRole) {
+      const target = new URL(window.location.href)
+      if (!isLoggedIn) target.pathname = '/login'
+      target.searchParams.set('role', 'user')
+      window.history.replaceState(null, '', target)
+      publishRoute()
+      return
+    }
     if (currentPath === '/onboarding' && onboardingRole === 'club') {
       window.location.replace(clubRegistrationUrl)
       return
@@ -399,27 +451,25 @@ function App() {
     if (currentPath === '/dashboard' || isProfilePath) {
       if (!isLoggedIn) {
         window.history.replaceState(null, '', '/login')
-        setCurrentPath('/login')
-        setCurrentSearch('')
+        publishRoute()
       } else if (!isOnboarded && !isClub) {
         window.history.replaceState(null, '', '/onboarding?role=user')
-        setCurrentPath('/onboarding')
-        setCurrentSearch('?role=user')
+        publishRoute()
       } else if (currentPath === '/dashboard' && !isClub) {
         const params = new URLSearchParams(window.location.search)
         if (!params.has('role')) {
-          window.history.pushState(null, '', `/dashboard?role=user`)
-          setCurrentSearch('?role=user')
+          params.set('role', 'user')
+          window.history.replaceState(null, '', '/dashboard?' + params + window.location.hash)
+          publishRoute()
         }
       }
     } else if (isLoggedIn && (currentPath === '/login' ||
       (currentPath === '/onboarding' && onboardingRole === 'user' && isOnboarded))) {
       const path = isOnboarded ? '/dashboard' : '/onboarding'
       window.history.pushState(null, '', path + '?role=user')
-      setCurrentPath(path)
-      setCurrentSearch('?role=user')
+      publishRoute()
     }
-  }, [currentPath, currentSearch])
+  }, [currentPath, currentSearch, signedIn])
 
   useEffect(() => {
     if (!initialLoaderVisible && window.location.pathname === '/') {
@@ -456,25 +506,17 @@ function App() {
         title: 'Events | ISAAC',
         description: 'Browse talks, workshops and observing sessions from ISAAC and astronomy clubs across India. Search by event, speaker or year.'
       },
-      '/resources': {
-        title: 'Open Science Archives & Tooling | ISAAC',
-        description: 'Access curated astrophysical archives, photometric data reduction notebooks, telescope blueprints, and open-source reduction scripts.'
-      },
       '/gallery': {
         title: 'Astrophotography Gallery | ISAAC',
         description: 'Explore photographs of the Moon, planets, nebulae and the Milky Way, and join the ISAAC Astrophotography Forum.'
-      },
-      '/constellations': {
-        title: 'Interactive Constellations & Sky Map | ISAAC',
-        description: 'Interactive celestial sphere and star charts mapping stellar coordinates, Indian sky lore, and deep-sky observation targets.'
       },
       '/team': {
         title: 'The team | ISAAC',
         description: 'Meet the student teams coordinating ISAAC across astronomy clubs in India.'
       },
       '/publications': {
-        title: 'Research Publications & Bulletins | ISAAC',
-        description: 'Student-led astronomy research papers, observational bulletins, and variable star photometry reports published by ISAAC members.'
+        title: 'Publications | ISAAC',
+        description: 'Read Echoes in the Void, the ISAAC newsletter written by students from astronomy clubs across India, or download an issue as a PDF.'
       },
       '/faq': {
         title: 'Frequently Asked Questions (FAQ) | ISAAC',
@@ -512,19 +554,8 @@ function App() {
       description: 'Indian Synergy of Astronomy & Astrophysics Clubs (ISAAC) — nationwide network connecting student observatories and researchers across India.'
     }
 
-    let metaTitle = currentMeta.title
-    let metaDescription = currentMeta.description
-
-    if (currentPath === '/resources') {
-      const resType = new URLSearchParams(currentSearch || window.location.search).get('type')
-      if (resType === 'constellations') {
-        metaTitle = 'Interactive Constellations & Sky Map | ISAAC'
-        metaDescription = 'Interactive celestial sphere and star charts mapping stellar coordinates, Indian sky lore, and deep-sky observation targets.'
-      } else {
-        metaTitle = 'Open Science Archives & Tooling | ISAAC'
-        metaDescription = 'Access curated astrophysical archives, photometric data reduction notebooks, telescope blueprints, and open-source reduction scripts.'
-      }
-    }
+    const metaTitle = currentMeta.title
+    const metaDescription = currentMeta.description
 
     // 1. Dynamic Title (Item 10)
     document.title = metaTitle
@@ -568,12 +599,12 @@ function App() {
     const path = '/dashboard'
     const search = '?role=user'
     window.history.pushState(null, '', path + search)
-    setCurrentPath(path)
-    setCurrentSearch(search)
+    publishRoute()
   }
 
   const handleSignOut = async () => {
     try {
+      const { supabase } = await import('./supabase')
       await supabase.auth.signOut()
     } catch (e) {
       console.warn('Supabase sign out error:', e)
@@ -587,13 +618,10 @@ function App() {
     sessionStorage.clear()
 
     window.history.pushState(null, '', '/home')
-    setCurrentPath('/home')
-    setCurrentSearch('')
+    publishRoute()
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  const currentResourceType = new URLSearchParams(currentSearch || window.location.search).get('type')
-  const isConstellations = (currentPath === '/resources' && currentResourceType === 'constellations') || currentPath === '/constellations'
   const isClubDashboard = clubProfileUsername !== null && (new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true')
   const isHome = currentPath === '/home' || currentPath === '/'
   const isDashboardActive = currentPath === '/dashboard' || isClubDashboard
@@ -609,7 +637,7 @@ function App() {
       <div
         data-page={currentPath}
         aria-busy={initialLoaderVisible || undefined}
-        className={`app-container home-active ${isConstellations ? 'constellations-active' : ''} ${isDashboardActive ? 'dashboard-active' : ''} perf-${perfTier}`}
+        className={`app-container home-active ${isDashboardActive ? 'dashboard-active' : ''} perf-${perfTier}`}
       >
         <Navbar currentPath={currentPath} currentSearch={currentSearch} />
         <div key={routeKey} className="route-transition-wrapper">
@@ -632,12 +660,6 @@ function App() {
                 <Footer />
               </div>
             )}
-            {currentPath === '/resources' && (
-              <div className={isConstellations ? "constellations-route-layout" : "resources-route-layout"}>
-                {isConstellations ? <Constellations /> : <Resources />}
-                <Footer />
-              </div>
-            )}
             {currentPath === '/gallery' && (
               <div className="gallery-route-layout">
                 <Gallery />
@@ -647,12 +669,6 @@ function App() {
             {currentPath === '/publications' && (
               <div className="publications-route-layout">
                 <Publications />
-                <Footer />
-              </div>
-            )}
-            {currentPath === '/constellations' && (
-              <div className="constellations-route-layout">
-                <Constellations />
                 <Footer />
               </div>
             )}
@@ -715,7 +731,7 @@ function App() {
               }
 
               const role = new URLSearchParams(currentSearch || window.location.search).get('role')
-              if (role === 'club') return null
+              if (!role || role === 'club') return null
               if (role !== 'user') {
                 return (
                   <div className="not-found-route-layout">
@@ -732,7 +748,7 @@ function App() {
                 </div>
               )
             })()}
-            {currentPath === '/dashboard' && (() => {
+            {currentPath === '/dashboard' && signedIn && (() => {
               const params = new URLSearchParams(window.location.search)
               const queryRole = params.get('role') || params.get('type') || params.get('roll')
               const role = localStorage.getItem('isaac_role') || ''
@@ -756,6 +772,9 @@ function App() {
             {clubProfileUsername !== null && (() => {
               const isDashboard = new URLSearchParams(currentSearch || window.location.search).get('dashboard') === 'true'
               if (isDashboard) {
+                if (!signedIn ||
+                    localStorage.getItem('isaac_role') !== 'Club Admin' ||
+                    localStorage.getItem('isaac_username')?.toLowerCase() !== clubProfileUsername.toLowerCase()) return null
                 return (
                   <div className="dashboard-route-layout">
                     <ErrorBoundary>
@@ -772,7 +791,7 @@ function App() {
                 </div>
               )
             })()}
-            {profileUsername !== null && (
+            {profileUsername !== null && signedIn && (
               <div className="profile-route-layout">
                 <UserProfile username={profileUsername} onSignOut={handleSignOut} />
                 <Footer />
@@ -789,7 +808,6 @@ function App() {
              currentPath !== '/resources' && 
              currentPath !== '/gallery' && 
              currentPath !== '/publications' && 
-             currentPath !== '/constellations' &&
              currentPath !== '/team' && 
              currentPath !== '/faq' && 
              currentPath !== '/privacy' && 
@@ -807,26 +825,29 @@ function App() {
           </Suspense>
         </div>
 
-      {!isDashboardActive && !isHome && !['/about', '/events', '/login', '/clubs', '/team', '/faq', '/privacy', '/terms'].includes(currentPath) && (
+      {!isDashboardActive && !isHome &&
+        !['/about', '/events', '/login', '/clubs', '/team', '/faq', '/privacy', '/terms', '/gallery', '/resources', '/publications'].includes(currentPath) && (
         <div className="background-wrapper">
-          <Galaxy
-            mouseRepulsion={false}
-            mouseInteraction={false}
-            density={0.3}
-            glowIntensity={0.1}
-            saturation={0}
-            hueShift={80}
-            twinkleIntensity={0.1}
-            rotationSpeed={0}
-            repulsionStrength={1.5}
-            autoCenterRepulsion={0}
-            starSpeed={0.3}
-            speed={0.3}
-          />
+          <Suspense fallback={null}>
+            <Galaxy
+              mouseRepulsion={false}
+              mouseInteraction={false}
+              density={0.3}
+              glowIntensity={0.1}
+              saturation={0}
+              hueShift={80}
+              twinkleIntensity={0.1}
+              rotationSpeed={0}
+              repulsionStrength={1.5}
+              autoCenterRepulsion={0}
+              starSpeed={0.3}
+              speed={0.3}
+            />
+          </Suspense>
         </div>
       )}
-      {!isHome && currentPath !== '/clubs' && <CookieConsent />}
-      <MediaViewerModal />
+      {!isHome && currentPath !== '/clubs' && currentPath !== '/publications' && <CookieConsent />}
+      <ActiveViewer />
     </div>
     </MediaViewerProvider>
     </LoadingProvider>

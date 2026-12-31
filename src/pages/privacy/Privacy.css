@@ -1,4 +1,7 @@
 .app-container .privacy-route-layout {
-  background: #0b0e0f;
+  background:
+    radial-gradient(ellipse 52% 520px at 20% 240px, rgba(171, 201, 236, 0.05), transparent 72%),
+    radial-gradient(ellipse 46% 480px at 82% 72%, rgba(171, 201, 236, 0.032), transparent 72%),
+    #0b0e0f;
   --page-accent: #abc9ec;
 }

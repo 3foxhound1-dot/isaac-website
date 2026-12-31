@@ -33,7 +33,7 @@ export default function Calander({
   required = false,
   className = '',
 }: CalanderProps) {
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setOpen] = useState(false)
   const [shouldRender, setShouldRender] = useState(false)
   const [isClosing, setIsClosing] = useState(false)
   const [view, setView] = useState<'days' | 'months' | 'years'>('days')
@@ -44,18 +44,20 @@ export default function Calander({
   
   const today = new Date()
   const [currentMonth, setCurrentMonth] = useState(today.getMonth())
-  const [currentYear, setCurrentYear] = useState(today.getFullYear())
+  const [currentYear, setYear] = useState(today.getFullYear())
   
   // Year grid state (start year of the 16-year block)
   const [yearGridStart, setYearGridStart] = useState(Math.floor(today.getFullYear() / 16) * 16)
 
-  // Update year grid start whenever currentYear changes
-  useEffect(() => {
-    setYearGridStart(Math.floor(currentYear / 16) * 16)
-  }, [currentYear])
+  function setCurrentYear(year: number) {
+    setYear(year)
+    setYearGridStart(Math.floor(year / 16) * 16)
+  }
 
-  // Parse parent's value when it is valid to update the calendar view
-  useEffect(() => {
+  // Only sync on a changed value so month browsing never resets on a rerender.
+  const [previousValue, setPreviousValue] = useState<string | undefined>(undefined)
+  if (value !== previousValue) {
+    setPreviousValue(value)
     if (value) {
       const parts = value.split('/')
       if (parts.length === 3) {
@@ -68,23 +70,25 @@ export default function Calander({
         }
       }
     }
-  }, [value])
+  }
 
-  // Handle open/close animation mounting states
-  useEffect(() => {
-    if (isOpen) {
+  function setIsOpen(open: boolean) {
+    setOpen(open)
+    setIsClosing(!open)
+    if (open) {
       setShouldRender(true)
-      setIsClosing(false)
-      setView('days') // Reset to day view when opening
-    } else if (shouldRender) {
-      setIsClosing(true)
-      const timer = setTimeout(() => {
-        setShouldRender(false)
-        setIsClosing(false)
-      }, 200) // Match CSS transition duration
-      return () => clearTimeout(timer)
+      setView('days')
     }
-  }, [isOpen])
+  }
+
+  useEffect(() => {
+    if (!isClosing) return
+    const timer = setTimeout(() => {
+      setShouldRender(false)
+      setIsClosing(false)
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [isClosing])
 
   // Close calendar on click outside
   useEffect(() => {

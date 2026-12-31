@@ -1,8 +1,9 @@
 import { lazy, Suspense, useLayoutEffect, useEffect, useRef, useState, useCallback } from 'react'
 import gsap from 'gsap'
-import { useMediaViewer } from './MediaViewerContext'
+import { useMediaViewer } from './useMediaViewer'
 import MorphSlider from '../morph-slider/MorphSlider'
 import './MediaViewerModal.css'
+import FocusLens from './FocusLens'
 
 const LogoViewer = lazy(() => import('./LogoViewer'))
 
@@ -193,11 +194,7 @@ export default function MediaViewerModal() {
         onClick={(e) => e.stopPropagation()}
       >
         {currentMedia.type === 'image' ? (
-          <img
-            src={currentMedia.src}
-            alt={currentMedia.alt || 'Full screen preview'}
-            className="minimal-viewer-img"
-          />
+          <FocusLens src={currentMedia.src} alt={currentMedia.alt || 'Full screen preview'} />
         ) : currentMedia.type === 'logo3d' ? (
           <div className="minimal-viewer-3d-stage">
             <Suspense fallback={<p role="status">Loading logo…</p>}><LogoViewer /></Suspense>
@@ -211,7 +208,7 @@ export default function MediaViewerModal() {
               fit="contain"
               showFallback={true}
               showControls={true}
-              showIndicators={true}
+              showIndicators={currentMedia.items.length <= 20}
               showCaptions={true}
               transition="melt"
               loop={true}

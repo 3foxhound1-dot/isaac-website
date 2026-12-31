@@ -1,6 +1,6 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useRef, useState } from 'react'
+import { useNearViewport } from '../../hooks/useNearViewport'
 import SpecularButton from '../specular-button/SpecularButton'
-import { supabase } from '../../supabase'
 import './footer.css'
 
 const Logo3D = lazy(() => import('../logo-3d/Logo3D'))
@@ -12,18 +12,7 @@ export default function Footer() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
   const logoSlot = useRef<HTMLDivElement>(null)
-  const [nearFooter, setNearFooter] = useState(false)
-  useEffect(() => {
-    if (!logoSlot.current) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setNearFooter(true)
-        observer.disconnect()
-      }
-    }, { rootMargin: '420px' })
-    observer.observe(logoSlot.current)
-    return () => observer.disconnect()
-  }, [])
+  const nearFooter = useNearViewport(logoSlot, 240)
 
   const handleClubClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
@@ -45,6 +34,7 @@ export default function Footer() {
 
     try {
       // Store in newsletter_subscribers table in Supabase
+      const { supabase } = await import('../../supabase')
       const { error } = await supabase
         .from('newsletter_subscribers')
         .upsert({
@@ -178,7 +168,7 @@ export default function Footer() {
               <a href="/about" className="footer-link">About</a>
               <a href="/clubs" className="footer-link">Clubs</a>
               <a href="/events" className="footer-link">Events</a>
-              <a href="/resources?type=all-resources" className="footer-link">Resources</a>
+              <a href="/publications" className="footer-link">Publications</a>
               <a href="/gallery" className="footer-link">Gallery</a>
               <a href="/team" className="footer-link">Team</a>
               <a href="/faq" className="footer-link">FAQ</a>
@@ -194,28 +184,27 @@ export default function Footer() {
 
             <div className="footer-contact-details">
               <div className="footer-contact-block">
-                <a href="mailto:contact@isaac.space" className="footer-email-link">
-                  contact@isaac.space
+                <a href="mailto:isaac.astro.india@gmail.com" className="footer-email-link">
+                  isaac.astro.india@gmail.com
                 </a>
-                <span className="footer-address-line">India Nationwide Network</span>
-                <span className="footer-address-line">Ladakh • Bengaluru • New Delhi</span>
               </div>
 
               <div className="footer-social-block">
                 <a href="https://www.instagram.com/isaac.astro.india/" target="_blank" rel="noopener noreferrer" className="footer-link">
                   Instagram
                 </a>
-                <a href="https://linkedin.com/company/isaac" target="_blank" rel="noopener noreferrer" className="footer-link">
+                <a href="https://www.linkedin.com/company/isaac-astro-india/home/" target="_blank" rel="noopener noreferrer" className="footer-link">
                   LinkedIn
-                </a>
-                <a href="https://www.youtube.com/@ISAACAstroIndia" target="_blank" rel="noopener noreferrer" className="footer-link">
-                  YouTube
-                </a>
-                <a href="https://x.com/isaac" target="_blank" rel="noopener noreferrer" className="footer-link">
-                  X (Twitter)
                 </a>
               </div>
             </div>
+
+            <figure className="footer-quote">
+              <blockquote>
+                “Astronomy compels the soul to look upwards and leads us from this world to another.”
+              </blockquote>
+              <figcaption>— Plato, <cite>The Republic</cite>, Book VII</figcaption>
+            </figure>
 
             <div className="footer-meta-bar">
               <div className="footer-legal-links">

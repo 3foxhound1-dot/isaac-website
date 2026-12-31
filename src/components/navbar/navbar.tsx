@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { supabase } from '../../supabase'
 import SpecularButton from '../specular-button/SpecularButton'
 import './navbar.css'
 
@@ -8,7 +7,7 @@ interface NavbarProps {
   currentSearch?: string
 }
 
-const links = [['/home', 'Home'], ['/about', 'About'], ['/clubs', 'Clubs'], ['/events', 'Events'], ['/gallery', 'Gallery']]
+const links = [['/home', 'Home'], ['/about', 'About'], ['/clubs', 'Clubs'], ['/events', 'Events'], ['/gallery', 'Gallery'], ['/publications', 'Publications']]
 
 function readSession() {
   return {
@@ -19,9 +18,10 @@ function readSession() {
 
 export default function Navbar({ currentPath: propPath, currentSearch: propSearch }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [expanded, setExpanded] = useState<'resources' | 'settings' | null>(null)
+  const [expanded, setExpanded] = useState<'settings' | null>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
   const navbar = useRef<HTMLElement>(null)
+  const mainLinks = useRef<HTMLDivElement>(null)
   const currentPath = propPath ?? window.location.pathname
   const currentSearch = propSearch ?? window.location.search
   const [session, setSession] = useState(readSession)
@@ -76,11 +76,53 @@ export default function Navbar({ currentPath: propPath, currentSearch: propSearc
     }
   }, [currentPath, currentSearch])
 
-  const handleSettingsAction = (action: string) => {
+  // React Bits Rubber Segment, adapted to a single underline. Measure the
+  // real label widths again when the font loads or the desktop layout changes.
+  useEffect(() => {
+    const group = mainLinks.current
+    if (!group) return
+    const entries = Array.from(group.children) as HTMLElement[]
+    let previous = 0
+    function position(entry?: HTMLElement) {
+      if (!group) return
+      const selected = entry ?? entries.find(item => item.matches(':has([aria-expanded=true])'))
+        ?? entries.find(item => item.matches('[aria-current], :has([aria-current])'))
+      group.toggleAttribute('data-marker', Boolean(selected))
+      if (!selected) return
+      const left = selected.offsetLeft
+      group.toggleAttribute('data-backward', left < previous)
+      group.style.setProperty('--marker-left', left + 'px')
+      group.style.setProperty('--marker-right', (group.offsetWidth - left - selected.offsetWidth) + 'px')
+      previous = left
+    }
+    const track = (e: Event) => {
+      const item = entries.find(link => link.contains(e.target as Node))
+      if (item) position(item)
+    }
+    const restore = () => position(entries.find(item => item.matches(':focus-visible, :has(:focus-visible)')))
+    const observer = new ResizeObserver(restore)
+    observer.observe(group)
+    entries.forEach(item => observer.observe(item))
+    group.addEventListener('pointerover', track)
+    group.addEventListener('pointerleave', restore)
+    group.addEventListener('focusin', track)
+    group.addEventListener('focusout', restore)
+    restore()
+    return () => {
+      observer.disconnect()
+      group.removeEventListener('pointerover', track)
+      group.removeEventListener('pointerleave', restore)
+      group.removeEventListener('focusin', track)
+      group.removeEventListener('focusout', restore)
+    }
+  }, [currentPath, expanded])
+
+  const handleSettingsAction = async (action: string) => {
     closeMenu()
     if (action === 'logout') {
       try {
-        supabase.auth.signOut()
+        const { supabase } = await import('../../supabase')
+        await supabase.auth.signOut()
       } catch (e) {
         console.warn('Sign out error:', e)
       }
@@ -126,26 +168,11 @@ export default function Navbar({ currentPath: propPath, currentSearch: propSearc
           <span /><span /><span />
         </button>
         <div id="main-links" className={`navbar-links ${menuOpen ? 'open' : ''}`}>
-          <div className="navbar-links-main">
+          <div className="navbar-links-main" ref={mainLinks}>
             {links.map(([path, label]) => (
               <a key={path} href={path} className="navbar-link" onClick={closeMenu}
                 aria-current={path === currentPath ? 'page' : undefined}>{label}</a>
             ))}
-            <div className="navbar-item-with-dropdown" onBlur={e => {
-              if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(null)
-            }}>
-              <button type="button" className="navbar-link navbar-dropdown-trigger"
-                aria-expanded={expanded === 'resources'} aria-controls="resource-links"
-                onClick={() => setExpanded(expanded === 'resources' ? null : 'resources')}>
-                Resources
-              </button>
-              <div id="resource-links" className="navbar-dropdown-menu" hidden={expanded !== 'resources'}>
-                <a href="/resources?type=all-resources" onClick={closeMenu}>All resources</a>
-                <a href="/resources?type=constellations" onClick={closeMenu}>Constellations</a>
-                <a href="/publications" onClick={closeMenu}>Publications</a>
-                <a href="/home#apow" onClick={closeMenu}>Picture of the week</a>
-              </div>
-            </div>
           </div>
           {isLoggedIn ? (() => {
             const isClubAdmin = role === 'Club Admin'

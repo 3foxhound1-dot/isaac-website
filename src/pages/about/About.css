@@ -75,6 +75,14 @@
   padding: clamp(170px, 16vw, 255px) 0 var(--space);
   isolation: isolate;
 }
+.mission-intro::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8vw;
+  z-index: -2;
+  pointer-events: none;
+  background: radial-gradient(ellipse 46% 52% at 74% 30%, rgba(246, 215, 162, 0.062), transparent 72%);
+}
 .mission-intro .mission-disc {
   position: absolute;
   z-index: -1;
@@ -129,17 +137,101 @@
   border-top: 1px solid var(--line);
   grid-template-columns: 1.25fr 1fr;
   gap: 7%;
+  position: relative;
+  isolation: isolate;
+}
+.mission-history::before,
+.mission-observation::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8vw;
+  z-index: -1;
+  pointer-events: none;
+}
+.mission-history::before {
+  background: radial-gradient(ellipse 46% 58% at 28% 50%, rgba(246, 215, 162, 0.048), transparent 72%);
+}
+.mission-observation::before {
+  background: radial-gradient(ellipse 48% 58% at 72% 52%, rgba(246, 215, 162, 0.045), transparent 72%);
 }
 .mission-log .mission-history h2, .mission-log .mission-invite h2 {
   color: var(--brass);
   font: 400 clamp(3.9rem, 6.25vw, 6.15rem)/1.02 Allura, cursive;
 }
+.mission-log .mission-history h2 {
+  font-size: clamp(4.2rem, 7.4vw, 7.7rem);
+  line-height: 0.98;
+}
 .mission-history figure { grid-area: 1 / 1; }
+.mission-art-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--brass) 72%, #a8a69f);
+  max-width: 58ch;
+}
 .mission-history h2 + p, .mission-invite h2 + p { margin-top: 1.1em; }
 .mission-log time { color: var(--brass); font-weight: 600; font-size: .9em; }
 .mission-journal dt { margin-top: 1.2em; }
 .mission-journal dd { margin-top: .15em; line-height: 1.6; }
 .mission-journal a { margin-top: 1.3em; }
+
+/* Keep the printed orbits at the same scale and vertical position across the fold. */
+.mission-log .mission-spread {
+  width: var(--measure);
+  margin: calc(var(--space) * -.45) auto var(--space);
+  scroll-margin-top: 90px;
+}
+.mission-scroll { overflow-x: auto; }
+.mission-scroll:focus-visible { outline: 2px solid var(--brass); }
+.mission-orbit {
+  display: flex;
+  position: relative;
+  min-width: 1040px;
+  overflow: hidden;
+  aspect-ratio: 680 / 404;
+  background: linear-gradient(#1c121dcd, #1c121dcd), url('/publications/milky-way.webp') center / cover;
+  mask-image: linear-gradient(transparent, black 4%, black 93%, transparent);
+}
+.mission-orbit img {
+  position: absolute;
+  top: -15%;
+  width: 50.25%;
+}
+.mission-orbit img:first-child {
+  left: -.2%;
+  mask-image: radial-gradient(ellipse 4.4% 3.2% at 50.8% 17%, black 92%, transparent),
+    linear-gradient(transparent 14.9%, black 18%, black 83%, transparent 86.9%),
+    radial-gradient(ellipse 4.4% 3.2% at 50% 83.4%, black 90%, transparent);
+}
+.mission-orbit img:last-child {
+  right: -.1%;
+  mask-image: linear-gradient(transparent 25%, black 28%, black 92.6%, transparent 96%),
+    radial-gradient(ellipse 37% 10% at 92% 23%, transparent 83%, black),
+    radial-gradient(ellipse 15% 8% at 71% 25%, transparent 88%, black),
+    linear-gradient(90deg, transparent, black 2.5%);
+  mask-composite: intersect;
+}
+.mission-orbit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 7% 32% at 50% 0%, #221923, transparent),
+    radial-gradient(ellipse 5% 23% at 50% 100%, #221923, transparent),
+    linear-gradient(90deg,var(--ink),transparent 1.6%,transparent 98.5%,var(--ink)),
+    radial-gradient(ellipse 9% 7% at 100% 100%,var(--ink) 70%,transparent);
+}
+.mission-transcript {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 1156px) {
+  .mission-spread::before { content: 'Scroll sideways to follow the orbit →'; display: block; font: 1rem 'D-Din', sans-serif; color: var(--caption); }
+}
 .mission-log > :is(.mission-observation,.mission-invite) { grid-template-columns: 4fr 5fr; }
 .mission-observation h2 { margin: .4em 0 .65em; }
 .mission-observation img {
@@ -180,12 +272,22 @@
   .mission-prose .mission-answer { width: 128%; }
   .mission-log > section { gap: 5%; grid-template-columns: 1fr 1fr; }
   .mission-log .mission-history h2, .mission-log .mission-invite h2 { font-size: 3.7rem; }
+  .mission-log .mission-history h2 { font-size: clamp(3.7rem, 9vw, 4.6rem); }
 }
 @media (max-width: 760px) {
   .mission-log { --measure: 88%; --space: 58px; }
   .mission-intro {
     --title-top: clamp(132px, 33vw, 202px);
     padding-top: var(--title-top);
+  }
+  .mission-intro::before {
+    background: radial-gradient(ellipse 68% 42% at 62% 18%, rgba(246, 215, 162, 0.056), transparent 72%);
+  }
+  .mission-history::before {
+    background: radial-gradient(ellipse 68% 44% at 50% 68%, rgba(246, 215, 162, 0.044), transparent 72%);
+  }
+  .mission-observation::before {
+    background: radial-gradient(ellipse 68% 44% at 50% 68%, rgba(246, 215, 162, 0.042), transparent 72%);
   }
   .mission-intro .mission-disc { width: 103%; left: 34%; top: calc(var(--title-top) - 60vw); }
   .mission-intro h1 { font-size: 8.2vw; text-shadow: -2px 3px 8px #000; }
@@ -228,8 +330,7 @@
 .mission-log .reveal { opacity: 1; transform: none; transition: none; will-change: auto; }
 .route-transition-wrapper:has(.mission-log) { animation: none; will-change: auto; }
 @media (prefers-reduced-motion: no-preference) {
-  .mission-log .reveal:not(.revealed):not(:focus-within) { opacity: 0; }
-  .mission-intro, .mission-log .revealed, .mission-observation img {
+  .mission-observation img {
     animation: mission-fade .55s ease-out both;
   }
   .mission-log a.mission-link, .mission-choices button { transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; }

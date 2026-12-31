@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useEffectEvent, useRef, lazy, Suspense } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { supabase } from '../../supabase'
 import { sendEmailOtp, verifyEmailOtp } from '../../services/emailAuthService'
 import CodeSlots, { type CodeSlotsStatus } from '../../components/code-slots/CodeSlots'
@@ -147,9 +148,12 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
 
   // ── Step 3: Identity ──
   const [username, setUsername] = useState('')
-  const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle')
-  const [usernameErrorMsg, setUsernameErrorMsg] = useState('')
-  const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([])
+  const [availability, setAvailability] = useState<{
+    name: string
+    uid: string
+    message: string
+    suggestions: string[]
+  } | null>(null)
 
   const [firstName, setFirstName] = useState(() => {
     const raw = localStorage.getItem('isaac_fullname') || ''
@@ -247,31 +251,27 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
     }
   }, [])
 
-  // Auto-fill initial email/name from Supabase Auth session if missing
-  useEffect(() => {
-    const checkSession = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (session?.user) {
-          if (session.user.id) setUid(session.user.id)
-          if (session.user.email && !email) {
-            setEmail(session.user.email)
-          }
-          const metaName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || ''
-          if (metaName && (!firstName && !lastName)) {
-            const parts = metaName.trim().split(/\s+/)
-            setFirstName(parts[0] || '')
-            if (parts.length > 1) setLastName(parts.slice(1).join(' '))
-          }
-          if (session.user.user_metadata?.avatar_url && avatar === '/test/shrvan.png') {
-            setAvatar(session.user.user_metadata.avatar_url)
-          }
-        }
-      } catch (err) {
-        console.warn('User session check warning:', err)
-      }
+  // Read current fields when the session arrives, preserving edits made during loading.
+  const fillFromSession = useEffectEvent((user: User) => {
+    setUid(user.id)
+    if (user.email && !email) setEmail(user.email)
+    const metaName = user.user_metadata?.full_name || user.user_metadata?.name
+    if (typeof metaName === 'string' && !firstName && !lastName) {
+      const [first, ...rest] = metaName.trim().split(/\s+/)
+      setFirstName(first)
+      if (rest.length) setLastName(rest.join(' '))
     }
-    checkSession()
+    if (user.user_metadata?.avatar_url && avatar === '/test/shrvan.png') {
+      setAvatar(user.user_metadata.avatar_url)
+    }
+  })
+
+  useEffect(() => {
+    let active = true
+    supabase.auth.getSession().then(({ data }) => {
+      if (active && data.session?.user) fillFromSession(data.session.user)
+    }).catch(err => console.warn('User session check warning:', err))
+    return () => { active = false }
   }, [])
 
   // OTP cooldown timer
@@ -283,50 +283,33 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
     return () => clearInterval(timer)
   }, [otpCooldown])
 
-  // Sync WhatsApp number if `isWaSame` is checked
+  const clean = username.trim().toLowerCase()
+  const reserved = RESTRICTED_USERNAMES.has(clean)
+  const invalid = !clean ? ''
+    : clean.length < 3 ? 'Username must be at least 3 characters.'
+    : clean.length > 20 ? 'Username cannot exceed 20 characters.'
+    : !/^[a-z0-9_]+$/.test(clean) ? 'Only lowercase letters, numbers, and underscores allowed.'
+    : reserved ? 'This handle is reserved for system protocol.'
+    : ''
+  const result = availability?.name === clean && availability.uid === uid ? availability : null
+  const usernameErrorMsg = invalid || result?.message || ''
+  const usernameStatus = !clean ? 'idle' : invalid ? (reserved ? 'taken' : 'invalid')
+    : !result ? 'checking' : result.message ? 'taken' : 'available'
+  const usernameSuggestions = invalid ? [] : result?.suggestions ?? []
+
   useEffect(() => {
-    if (isWaSame) {
-      setWhatsappNumber(contactNumber)
+    if (!clean || invalid) return
+    let active = true
+    function finish(message = '') {
+      if (!active) return
+      const base = clean.replace(/[^a-z0-9]/g, '') || 'stargazer'
+      const suggestions = message ? [
+        base + '_astro',
+        base + '_' + Math.floor(10 + Math.random() * 89),
+        ('cosmic_' + base).slice(0, 20)
+      ] : []
+      setAvailability({ name: clean, uid, message, suggestions })
     }
-  }, [isWaSame, contactNumber])
-
-  // Debounced username availability checker
-  useEffect(() => {
-    const clean = username.trim().toLowerCase()
-    if (!clean) {
-      setUsernameStatus('idle')
-      setUsernameErrorMsg('')
-      setUsernameSuggestions([])
-      return
-    }
-
-    if (clean.length < 3) {
-      setUsernameStatus('invalid')
-      setUsernameErrorMsg('Username must be at least 3 characters.')
-      return
-    }
-
-    if (clean.length > 20) {
-      setUsernameStatus('invalid')
-      setUsernameErrorMsg('Username cannot exceed 20 characters.')
-      return
-    }
-
-    if (!/^[a-z0-9_]+$/.test(clean)) {
-      setUsernameStatus('invalid')
-      setUsernameErrorMsg('Only lowercase letters, numbers, and underscores allowed.')
-      return
-    }
-
-    if (RESTRICTED_USERNAMES.has(clean)) {
-      setUsernameStatus('taken')
-      setUsernameErrorMsg('This handle is reserved for system protocol.')
-      return
-    }
-
-    setUsernameStatus('checking')
-    setUsernameErrorMsg('')
-
     const timer = setTimeout(async () => {
       try {
         const { data: profileMatch } = await supabase
@@ -336,9 +319,7 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
           .maybeSingle()
 
         if (profileMatch && profileMatch.id !== uid) {
-          setUsernameStatus('taken')
-          setUsernameErrorMsg('This handle is already claimed.')
-          generateSuggestions(clean)
+          finish('This handle is already claimed.')
           return
         }
 
@@ -349,33 +330,19 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
           .maybeSingle()
 
         if (clubMatch) {
-          setUsernameStatus('taken')
-          setUsernameErrorMsg('This handle belongs to a registered club.')
-          generateSuggestions(clean)
+          finish('This handle belongs to a registered club.')
           return
         }
 
-        setUsernameStatus('available')
-        setUsernameErrorMsg('')
-        setUsernameSuggestions([])
+        finish()
       } catch (err) {
         console.warn('Username uniqueness query error:', err)
-        setUsernameStatus('available')
+        finish()
       }
     }, 300)
 
-    return () => clearTimeout(timer)
-  }, [username, uid])
-
-  const generateSuggestions = (base: string) => {
-    const cleanBase = base.replace(/[^a-z0-9]/g, '') || 'stargazer'
-    const rnd = Math.floor(10 + Math.random() * 89)
-    setUsernameSuggestions([
-      `${cleanBase}_astro`,
-      `${cleanBase}_${rnd}`,
-      `cosmic_${cleanBase}`.substring(0, 20)
-    ])
-  }
+    return () => { active = false; clearTimeout(timer) }
+  }, [clean, invalid, uid])
 
   // File processing for Avatar & Banner Cropper
   const processImageFile = (file: File, mode: 'avatar' | 'banner') => {
@@ -452,8 +419,8 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
       } else {
         setOtpError(res.message || 'Failed to dispatch verification code.')
       }
-    } catch (err: any) {
-      setOtpError(err.message || 'Failed to dispatch verification code.')
+    } catch (err) {
+      setOtpError((err instanceof Error && err.message) || 'Failed to dispatch verification code.')
     } finally {
       setIsSendingOtp(false)
     }
@@ -481,7 +448,7 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
         setOtpStatus('error')
         setOtpError(res.message || 'Invalid or expired code.')
       }
-    } catch (err: any) {
+    } catch {
       setOtpStatus('error')
       setOtpError('Verification failed. Please retry.')
     } finally {
@@ -643,8 +610,8 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
       window.history.pushState(null, '', '/dashboard?role=user')
       window.dispatchEvent(new PopStateEvent('popstate'))
       if (onComplete) onComplete(safeHandle)
-    } catch (err: any) {
-      setFormError(err.message || 'Failed to complete registration. Please retry.')
+    } catch (err) {
+      setFormError((err instanceof Error && err.message) || 'Failed to complete registration. Please retry.')
     } finally {
       setIsSubmitting(false)
     }
@@ -1432,7 +1399,10 @@ export default function UserOnboarding({ onComplete }: UserOnboardingProps) {
                         <input
                           type="checkbox"
                           checked={isWaSame}
-                          onChange={(e) => setIsWaSame(e.target.checked)}
+                          onChange={(e) => {
+                          if (!e.target.checked) setWhatsappNumber(contactNumber)
+                          setIsWaSame(e.target.checked)
+                        }}
                         />
                         Same as phone
                       </label>

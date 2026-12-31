@@ -5,14 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link
-      rel="preload"
-      as="image"
-      imagesrcset="/landing/aurora-small.webp 1050w, /landing/aurora.webp 2160w"
-      imagesizes="(orientation: portrait) 150svh, 100vw"
-      fetchpriority="high"
-    />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <script>
+      // Match App's opening decision so repeat visits don't preload an unused sky.
+      let showOpening = true
+      try {
+        showOpening = new URLSearchParams(location.search).has('intro') ||
+          sessionStorage.getItem('isaac_initial_load_done') !== '1'
+      } catch {}
+      if (showOpening || ['/', '/home'].includes(location.pathname)) {
+        const sky = document.createElement('link')
+        sky.rel = 'preload'
+        sky.as = 'image'
+        sky.imageSrcset = showOpening
+          ? '/landing/aurora-small.webp 1050w, /landing/aurora.webp 2160w'
+          : '/landing/under-the-milky-way-small.webp 1280w, /landing/under-the-milky-way.webp 2400w'
+        sky.imageSizes = showOpening ? '(orientation: portrait) 150svh, 100vw' : '(orientation: portrait) 110svh, 100vw'
+        sky.fetchPriority = 'high'
+        document.head.append(sky)
+      }
+    </script>
+    <link rel="preload" as="font" type="font/ttf" crossorigin href="/fonts/ZenDots-Regular.ttf" />
     <link rel="preload" as="image" href="/landing/isaac.webp" fetchpriority="high" />
     <style>html, body { background: #0c0d11; }</style>
     

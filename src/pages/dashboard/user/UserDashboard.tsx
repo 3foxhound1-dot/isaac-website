@@ -1,5 +1,7 @@
 import { eventId, schedule, type Programme } from '../../events/programme'
-import { useState, useEffect, useRef } from 'react'
+import type { Tables } from '../../../types/database.types'
+import { readPasskeys, type Passkey } from '../../../utils/passkeys'
+import { useState, useEffect, useEffectEvent, useRef } from 'react'
 import { supabase } from '../../../supabase'
 import Toast, { type ToastType } from '../../../components/toast/Toast'
 import BorderGlow from '../../../components/border-glow/BorderGlow'
@@ -316,7 +318,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         message: 'Banner saved successfully!',
         type: 'success'
       })
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Banner upload fallback triggered:', err)
       setToast({
         message: 'Banner saved successfully!',
@@ -332,12 +334,6 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     return localStorage.getItem('isaac_avatar') || ''
   })
 
-  useEffect(() => {
-    const savedAvatar = localStorage.getItem('isaac_avatar')
-    if (savedAvatar !== null) {
-      setAvatarImgSrc(savedAvatar)
-    }
-  }, [])
 
   const handleAvatarError = () => {
     setAvatarImgSrc('')
@@ -433,7 +429,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         message: 'Profile picture saved successfully!',
         type: 'success'
       })
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Avatar upload fallback triggered:', err)
       setToast({
         message: 'Profile picture saved successfully!',
@@ -484,8 +480,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   // Editable Username State & Real-Time Validation
   const initialUsername = (localStorage.getItem('isaac_username') || '').toLowerCase().replace(/^@/, '')
   const [editUsername, setEditUsername] = useState(initialUsername)
-  const [usernameError, setUsernameError] = useState('')
-  const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([])
+  const [takenUsername, setTakenUsername] = useState('')
   const [suggestionsSeed, setSuggestionsSeed] = useState(0)
 
   const handleUsernameChange = (val: string) => {
@@ -494,41 +489,19 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     setEditUsername(clean)
   }
 
-  // Real-time debounced Username uniqueness & format validation
+  const clean = editUsername.trim().toLowerCase()
+  const formatError = !clean ? 'Username is required.'
+    : clean.length < 3 || clean.length > 15 ? 'Username must be between 3 and 15 characters.'
+    : clean.startsWith('.') || clean.endsWith('.') ? 'Username cannot start or end with a period.'
+    : clean.includes('..') ? 'Username cannot contain consecutive periods.'
+    : TAKEN_USERNAMES.includes(clean) && clean !== initialUsername ? 'This username is reserved or already claimed.'
+    : ''
+  const usernameError = formatError || (takenUsername === clean ? 'This username is already claimed.' : '')
+
   useEffect(() => {
+    if (formatError) return
     const userUid = localStorage.getItem('isaac_uid') || initialUsername
-    const clean = editUsername.trim().toLowerCase()
-
-    if (!clean) {
-      setUsernameError('Username is required.')
-      setUsernameSuggestions([])
-      return
-    }
-
-    if (clean.length < 3 || clean.length > 15) {
-      setUsernameError('Username must be between 3 and 15 characters.')
-      generateSuggestions()
-      return
-    }
-
-    if (clean.startsWith('.') || clean.endsWith('.')) {
-      setUsernameError('Username cannot start or end with a period.')
-      generateSuggestions()
-      return
-    }
-
-    if (/\.\./.test(clean)) {
-      setUsernameError('Username cannot contain consecutive periods.')
-      generateSuggestions()
-      return
-    }
-
-    if (TAKEN_USERNAMES.includes(clean) && clean !== initialUsername) {
-      setUsernameError('This username is reserved or already claimed.')
-      generateSuggestions()
-      return
-    }
-
+    let active = true
     const timer = setTimeout(async () => {
       try {
         let isTaken = false
@@ -556,21 +529,15 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
           }
         }
 
-        if (isTaken) {
-          setUsernameError('This username is already claimed.')
-          generateSuggestions()
-        } else {
-          setUsernameError('')
-          setUsernameSuggestions([])
-        }
+        if (active) setTakenUsername(isTaken ? clean : '')
       } catch (err) {
         console.warn('Error checking username uniqueness in Supabase:', err)
-        setUsernameError('')
+        if (active) setTakenUsername('')
       }
     }, 400)
 
-    return () => clearTimeout(timer)
-  }, [editUsername, editFirstName, editLastName, suggestionsSeed])
+    return () => { active = false; clearTimeout(timer) }
+  }, [clean, formatError, initialUsername])
 
   const generateSuggestions = () => {
     const base = (editFirstName || 'stargazer').toLowerCase().substring(0, 6)
@@ -585,17 +552,13 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       `sky_${base}`.substring(0, 12),
     ]
 
-    const uniqueList: string[] = []
-    let idx = suggestionsSeed % seeds.length
-    while (uniqueList.length < 3) {
-      const suggestion = seeds[idx].toLowerCase().substring(0, 15)
-      if (!uniqueList.includes(suggestion) && !TAKEN_USERNAMES.includes(suggestion) && suggestion !== editUsername) {
-        uniqueList.push(suggestion)
-      }
-      idx = (idx + 1) % seeds.length
-    }
-    setUsernameSuggestions(uniqueList)
+    const start = suggestionsSeed % seeds.length
+    const ordered = seeds.slice(start).concat(seeds.slice(0, start))
+    return [...new Set(ordered.map(seed => seed.toLowerCase().slice(0, 15)))]
+      .filter(name => !TAKEN_USERNAMES.includes(name) && name !== editUsername)
+      .slice(0, 3)
   }
+  const usernameSuggestions = usernameError && clean ? generateSuggestions() : []
 
   // Locked Fields (Read-Only)
   const lockedUsername = initialUsername
@@ -604,9 +567,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   const [lockedSex, setLockedSex] = useState(() => localStorage.getItem('isaac_sex') || '')
 
   // Additional Profile Fields (Affiliation, Degree, State, Bio)
-  const [userRole, setUserRole] = useState<'Student' | 'Amateur Astronomer' | 'Academic / Professional'>(() => {
-    return (localStorage.getItem('isaac_role') as any) || 'Student'
-  })
+  const [userRole, setUserRole] = useState(() => localStorage.getItem('isaac_role') || 'Student')
   const [editDegree, setEditDegree] = useState(() => localStorage.getItem('isaac_degree') || DEGREE_OPTIONS[0])
   const [editCustomDegree, setEditCustomDegree] = useState('')
   const [editState, setEditState] = useState(() => localStorage.getItem('isaac_state') || 'Maharashtra')
@@ -635,13 +596,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
   const [isSavingProfile, setIsSavingProfile] = useState(false)
 
-  // WhatsApp sync handler
-  useEffect(() => {
-    if (isWaSame) {
-      setEditWaCountry(editCountry)
-      setEditRawWhatsApp(editRawContact)
-    }
-  }, [isWaSame, editCountry, editRawContact])
+
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -715,16 +670,16 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
       setToast({ message: 'Profile & username updated successfully!', type: 'success' })
       setTimeout(() => setShowSettings(false), 800)
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to save profile changes:', err)
-      setToast({ message: err?.message || 'Failed to update profile changes.', type: 'error' })
+      setToast({ message: (err instanceof Error && err.message) || 'Failed to update profile changes.', type: 'error' })
     } finally {
       setIsSavingProfile(false)
     }
   }
 
   // Passkeys & 2FA Security states
-  const [passkeys, setPasskeys] = useState<any[]>([])
+  const [passkeys, setPasskeys] = useState<Passkey[]>([])
   const [isRegisteringPasskey, setIsRegisteringPasskey] = useState(false)
   const [showPasskeyNameModal, setShowPasskeyNameModal] = useState(false)
   const [tempPasskeyName, setTempPasskeyName] = useState('')
@@ -770,7 +725,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       // 2. Sign out of Supabase Auth
       try {
         await supabase.auth.signOut()
-      } catch (authErr: any) {
+      } catch (authErr) {
         console.warn('Error signing out Supabase user:', authErr)
       }
 
@@ -785,9 +740,9 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       sessionStorage.setItem('isaac_toast_notice', 'Your account has been permanently deleted.')
       setShowDeleteConfirmModal(false)
       onSignOut()
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to delete account:', err)
-      setToast({ message: err?.message || 'Failed to delete account. Please try again.', type: 'error' })
+      setToast({ message: (err instanceof Error && err.message) || 'Failed to delete account. Please try again.', type: 'error' })
     } finally {
       setIsDeletingAccount(false)
     }
@@ -795,10 +750,12 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
   // Real-time Supabase profile listener & instant deletion detection
   useEffect(() => {
-    let channel: any = null
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    let disposed = false
 
     const initSubscription = async () => {
       const { data: { session } } = await supabase.auth.getSession()
+      if (disposed) return
       const userUid = session?.user?.id || localStorage.getItem('isaac_uid') || lockedUsername
       if (!userUid) return
 
@@ -817,8 +774,8 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
               sessionStorage.setItem('isaac_toast_notice', 'User account document was removed from database.')
               onSignOut()
             } else if (payload.new) {
-              const data = payload.new as any
-              setPasskeys(Array.isArray(data.passkeys) ? data.passkeys : [])
+              const data = payload.new as Tables<'profiles'>
+              setPasskeys(readPasskeys(data.passkeys))
               setTwoFactorEnabled(Boolean(data.two_factor_enabled))
               if (data.fullname) {
                 setFullName(data.fullname)
@@ -843,7 +800,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                 localStorage.setItem('isaac_avatar', data.avatar)
               }
               if (data.role) {
-                setUserRole(data.role as any)
+                setUserRole(data.role)
                 localStorage.setItem('isaac_role', data.role)
               }
               if (data.banner) {
@@ -859,6 +816,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     initSubscription()
 
     return () => {
+      disposed = true
       if (channel) supabase.removeChannel(channel)
     }
   }, [lockedUsername, onSignOut])
@@ -954,7 +912,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
             localStorage.setItem('isaac_whatsapp', profile.whatsapp)
           }
           if (profile.role) {
-            setUserRole(profile.role as any)
+            setUserRole(profile.role)
             localStorage.setItem('isaac_role', profile.role)
           }
           if (profile.institution) {
@@ -994,8 +952,8 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
             setBannerImgSrc(profile.banner)
             localStorage.setItem('isaac_banner', profile.banner)
           }
-          if (profile.preferences && typeof profile.preferences === 'object') {
-            const prefs = profile.preferences as any
+          if (profile.preferences && typeof profile.preferences === 'object' && !Array.isArray(profile.preferences)) {
+            const prefs = profile.preferences
             if (typeof prefs.blurFadeStart === 'number') {
               setBlurFadeStart(prefs.blurFadeStart)
               localStorage.setItem('isaac_blur_fade_start', String(prefs.blurFadeStart))
@@ -1004,13 +962,10 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
               setIsAvatarBlurEnabled(prefs.avatarBlurEnabled)
               localStorage.setItem('isaac_avatar_blur_enabled', String(prefs.avatarBlurEnabled))
             }
-            if (prefs.bannerPreset) {
+            if (typeof prefs.bannerPreset === 'string' && prefs.bannerPreset) {
               setSelectedPresetId(prefs.bannerPreset)
               localStorage.setItem('isaac_banner_preset', prefs.bannerPreset)
-              const matched = BANNER_PRESETS.find(p => p.id === prefs.bannerPreset)
-              if (matched && !profile.banner) {
-                setTheme({ colors: matched.colors, brightestX: 2 })
-              }
+
             }
           }
         }
@@ -1025,7 +980,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
   const handleSelectBannerPreset = async (preset: BannerPreset) => {
     setSelectedPresetId(preset.id)
-    setTheme({ colors: preset.colors, brightestX: 2 })
+
 
     setBannerImgSrc('')
     try {
@@ -1123,10 +1078,10 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
       setPendingPasskeyCred({ credentialId, publicKey: publicKeyBase64 })
       setTempPasskeyName(`Passkey (${new Date().toLocaleDateString()})`)
       setShowPasskeyNameModal(true)
-    } catch (err: any) {
+    } catch (err) {
       console.error('Passkey registration failed:', err)
-      let displayError = err.message || 'Failed to register passkey. Make sure biometrics are enabled.'
-      if (err.name === 'NotAllowedError' || displayError.includes('not allowed')) {
+      let displayError = (err instanceof Error && err.message) || 'Failed to register passkey. Make sure biometrics are enabled.'
+      if (err instanceof Error && err.name === 'NotAllowedError' || displayError.includes('not allowed')) {
         displayError = 'Passkey check cancelled or not allowed.'
       }
       setToast({ message: displayError, type: 'error' })
@@ -1289,6 +1244,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     }
   }
 
+  const closeSearchFromKeyboard = useEffectEvent(handleCloseSearchAction)
   // Screenshot & Security Protection listener
   useEffect(() => {
     const handleScreenshotTrigger = () => {
@@ -1312,7 +1268,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && showSearchOverlay) {
-        handleCloseSearchAction()
+        closeSearchFromKeyboard()
       }
       // PrintScreen Key
       if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
@@ -1401,10 +1357,12 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
   const [triviaFade, setTriviaFade] = useState(true)
 
   // Dynamic color extraction state
-  const [theme, setTheme] = useState<ExtractedTheme>({
+  const [imageTheme, setImageTheme] = useState<ExtractedTheme>({
     colors: ['#a855f7', '#3b82f6', '#ec4899'],
     brightestX: 2
   })
+  const preset = BANNER_PRESETS.find(p => p.id === selectedPresetId) || BANNER_PRESETS[0]
+  const theme = bannerImgSrc ? imageTheme : { colors: preset.colors, brightestX: 2 }
 
   // Announcement ticker ref
   const tickerRef = useRef<HTMLDivElement>(null)
@@ -1425,11 +1383,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
 
   // Banner color extraction
   useEffect(() => {
-    if (!bannerImgSrc) {
-      const preset = BANNER_PRESETS.find(p => p.id === selectedPresetId) || BANNER_PRESETS[0]
-      setTheme({ colors: preset.colors, brightestX: 2 })
-      return
-    }
+    if (!bannerImgSrc) return
 
     const img = new Image()
     img.crossOrigin = 'anonymous'
@@ -1473,7 +1427,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         const c2 = getColor(10)
         const c3 = getColor(14)
 
-        setTheme({
+        setImageTheme({
           colors: [c1, c2, c3],
           brightestX
         })
@@ -1481,6 +1435,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         console.error("Failed to extract image colors dynamically:", err)
       }
     }
+    return () => { img.onload = null }
   }, [bannerImgSrc])
 
   // Trivia auto-rotation
@@ -1514,9 +1469,6 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
     onSignOut()
   }
 
-  const bypass = () => {
-    handleUserSignOut()
-  }
 
   const currentTrivia = TRIVIA_FACTS[triviaIndex]
 
@@ -1828,10 +1780,6 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                     <span>Publications</span>
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
                   </a>
-                  <a href="/resources?type=all-resources" className="quick-link-item">
-                    <span>Learning Resources</span>
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-                  </a>
                 </div>
               </div>
             </div>
@@ -2086,7 +2034,13 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                           <input
                             type="checkbox"
                             checked={isWaSame}
-                            onChange={(e) => setIsWaSame(e.target.checked)}
+                            onChange={(e) => {
+                            if (!e.target.checked) {
+                              setEditWaCountry(editCountry)
+                              setEditRawWhatsApp(editRawContact)
+                            }
+                            setIsWaSame(e.target.checked)
+                          }}
                           />
                           Same as Contact?
                         </label>
@@ -2095,7 +2049,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                       <div className="phone-input-row">
                         <Dropdown
                           options={COUNTRIES}
-                          value={editWaCountry}
+                          value={isWaSame ? editCountry : editWaCountry}
                           onChange={(c) => {
                             setEditWaCountry(c)
                             setEditRawWhatsApp('')
@@ -2124,8 +2078,8 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                         <input
                           type="text"
                           className="form-input phone-number-input"
-                          placeholder={editWaCountry.format}
-                          value={editRawWhatsApp}
+                          placeholder={(isWaSame ? editCountry : editWaCountry).format}
+                          value={isWaSame ? editRawContact : editRawWhatsApp}
                           onChange={(e) => setEditRawWhatsApp(e.target.value.replace(/[^0-9\s-]/g, ''))}
                           readOnly={isWaSame}
                           required
@@ -2155,7 +2109,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                               letterSpacing: '0.5px',
                               transition: 'all 0.2s ease'
                             }}
-                            onClick={() => setUserRole(r as any)}
+                            onClick={() => setUserRole(r)}
                           >
                             {r}
                           </button>
@@ -2504,7 +2458,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
                                   <div className="usr-sec-device-icon">🔑</div>
                                   <div className="usr-sec-device-meta">
                                     <span className="usr-sec-device-name">{pk.name || `Passkey Device ${idx + 1}`}</span>
-                                    <span className="usr-sec-device-date">Registered on {new Date(pk.created).toLocaleDateString()}</span>
+                                    {pk.created && <span className="usr-sec-device-date">Registered on {new Date(pk.created).toLocaleDateString()}</span>}
                                   </div>
                                 </div>
                                 <button 
@@ -3212,7 +3166,7 @@ export default function UserDashboard({ onSignOut }: UserDashboardProps) {
         )
       })()}
 
-      {false && bypass()}
+
       <div className="dashboard-mobile-bottom-fade" />
     </div>
   )

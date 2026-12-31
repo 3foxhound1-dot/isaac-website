@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { readPasskeys, type Passkey } from '../../../utils/passkeys'
+import { useState, useEffect, useEffectEvent, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import * as maptilersdk from '@maptiler/sdk'
-import '@maptiler/sdk/dist/maptiler-sdk.css'
+import type { Map as ClubMap } from '@maptiler/sdk'
 import { supabase } from '../../../supabase'
 import Dropdown from '../../../components/dropdown/Dropdown'
 import ImageCropper from '../../../components/image-cropper/ImageCropper'
@@ -63,7 +63,7 @@ const parseSocialUsername = (val: string, platform: string): string => {
       const parts = pathname.split('/').filter(Boolean)
       return parts[0] || ''
     }
-  } catch (e) {
+  } catch {
     // Treat as raw handle/text if URL parsing fails
   }
   if (path.startsWith('@')) {
@@ -128,7 +128,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isResetting, setIsResetting] = useState(false)
   const [warningField, setWarningField] = useState<'current' | 'new' | 'confirm' | null>(null)
-  const warningTimeoutRef = useRef<any>(null)
+  const warningTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const triggerCopyPasteWarning = (field: 'current' | 'new' | 'confirm') => {
     if (warningTimeoutRef.current) {
@@ -169,7 +169,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
   const [showCopySuccess, setShowCopySuccess] = useState(false)
   const [showDisableVerify, setShowDisableVerify] = useState(false)
   const [is2FAShake, setIs2FAShake] = useState(false)
-  const [passkeys, setPasskeys] = useState<any[]>([])
+  const [passkeys, setPasskeys] = useState<Passkey[]>([])
   const [isRegisteringPasskey, setIsRegisteringPasskey] = useState(false)
   const [showPasskeyNameModal, setShowPasskeyNameModal] = useState(false)
   const [tempPasskeyName, setTempPasskeyName] = useState('')
@@ -224,8 +224,8 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       } else {
         setDeleteAccountError(res.message)
       }
-    } catch (err: any) {
-      setDeleteAccountError(err.message || 'Failed to complete deletion.')
+    } catch (err) {
+      setDeleteAccountError((err instanceof Error && err.message) || 'Failed to complete deletion.')
     } finally {
       setIsDeletingAccount(false)
     }
@@ -233,14 +233,12 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
   // Real-time verification of current password with debounce
   useEffect(() => {
-    if (!currentPassword) {
-      setCurrentPasswordValid(null)
-      return
-    }
+    if (!currentPassword) return
+    let active = true
 
     const timer = setTimeout(async () => {
       const cleanDbPhone = repPhone.replace(/\D/g, '').slice(-10)
-      let isCorrect = false
+      let isCorrect: boolean
       if (dbPassword) {
         if (dbPassword.length === 64) {
           isCorrect = (dbPassword === await hashPassword(currentPassword))
@@ -251,10 +249,10 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
         isCorrect = (currentPassword.replace(/\D/g, '').slice(-10) === cleanDbPhone)
       }
 
-      setCurrentPasswordValid(isCorrect)
+      if (active) setCurrentPasswordValid(isCorrect)
     }, 600)
 
-    return () => clearTimeout(timer)
+    return () => { active = false; clearTimeout(timer) }
   }, [currentPassword, dbPassword, repPhone])
 
   // New password requirements validation mapping
@@ -272,7 +270,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
     // Validate current password synchronously on submit
     const cleanDbPhone = repPhone.replace(/\D/g, '').slice(-10)
-    let isCurrentCorrect = false
+    let isCurrentCorrect: boolean
     if (dbPassword) {
       if (dbPassword.length === 64) {
         isCurrentCorrect = (dbPassword === await hashPassword(currentPassword))
@@ -324,6 +322,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setDbPassword(hashedNew)
       setToast({ message: "Password updated successfully! Use your new password on your next login.", type: "success" })
       setCurrentPassword('')
+      setCurrentPasswordValid(null)
       setNewPassword('')
       setConfirmPassword('')
     } catch (err) {
@@ -350,7 +349,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
     setTwoFactorError('')
 
     const cleanDbPhone = repPhone.replace(/\D/g, '').slice(-10)
-    let isCorrect = false
+    let isCorrect: boolean
     if (dbPassword) {
       if (dbPassword.length === 64) {
         isCorrect = (dbPassword === await hashPassword(twoFactorPassword))
@@ -391,7 +390,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setTwoFactorQR(qrUrl)
       setTwoFactorToken('')
       setTwoFactorSetupStep('scan_verify')
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to initiate 2FA setup:', err)
       setToast({ message: 'Could not generate 2FA credentials. Please try again.', type: 'error' })
     } finally {
@@ -438,7 +437,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setTwoFactorSecret('')
       setTwoFactorQR('')
       setTwoFactorToken('')
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to enable 2FA:', err)
       setToast({ message: 'An error occurred. Failed to enable 2FA.', type: 'error' })
     } finally {
@@ -452,7 +451,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
     setTwoFactorError('')
 
     const cleanDbPhone = repPhone.replace(/\D/g, '').slice(-10)
-    let isCorrect = false
+    let isCorrect: boolean
     if (dbPassword) {
       if (dbPassword.length === 64) {
         isCorrect = (dbPassword === await hashPassword(twoFactorPassword))
@@ -484,7 +483,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setToast({ message: 'Two-factor authentication has been disabled.', type: 'success' })
       setShowDisableVerify(false)
       setTwoFactorPassword('')
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to disable 2FA:', err)
       setToast({ message: 'An error occurred. Failed to disable 2FA.', type: 'error' })
     } finally {
@@ -554,10 +553,10 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setPendingPasskeyCred({ credentialId, publicKey: publicKeyBase64 })
       setTempPasskeyName(`Passkey (${new Date().toLocaleDateString()})`)
       setShowPasskeyNameModal(true)
-    } catch (err: any) {
+    } catch (err) {
       console.error("Passkey registration failed:", err)
-      let displayError = err.message || "Failed to register passkey. Make sure biometrics are configured on your device."
-      if (err.name === 'NotAllowedError' || displayError.includes('not allowed') || displayError.includes('timed out')) {
+      let displayError = (err instanceof Error && err.message) || "Failed to register passkey. Make sure biometrics are configured on your device."
+      if (err instanceof Error && err.name === 'NotAllowedError' || displayError.includes('not allowed') || displayError.includes('timed out')) {
         displayError = "Wait, did you just reject passkey check? Bruhh...Try again!"
       }
       setToast({ message: displayError, type: 'error' })
@@ -592,7 +591,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
       setToast({ message: `Successfully registered passkey "${name}"!`, type: 'success' })
       setShowPasskeyNameModal(false)
       setPendingPasskeyCred(null)
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to save passkey:", err)
       setToast({ message: "Failed to save passkey. Please try again.", type: 'error' })
     }
@@ -600,11 +599,11 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
   const executePasskeyDeletion = async (credentialId: string) => {
     try {
-      const updatedPasskeys = passkeys.filter((pk: any) => pk.credentialId !== credentialId)
+      const updatedPasskeys = passkeys.filter(pk => pk.credentialId !== credentialId)
       await supabase.from('clubs').update({ passkeys: updatedPasskeys }).eq('id', clubId)
       setPasskeys(updatedPasskeys)
       setToast({ message: "Passkey removed successfully.", type: 'success' })
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to delete passkey:", err)
       setToast({ message: "Failed to remove passkey. Please try again.", type: 'error' })
     }
@@ -711,7 +710,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
   // Map elements
   const mapContainerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<maptilersdk.Map | null>(null)
+  const mapRef = useRef<ClubMap | null>(null)
   const [isResolvingAddress, setIsResolvingAddress] = useState(false)
   const [geocodingError, setGeocodingError] = useState<string | null>(null)
 
@@ -751,7 +750,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
           setClubBanner(data.banner || null)
           setDbPassword(data.password_hash || '')
           setTwoFactorEnabled(data.two_factor_enabled || false)
-          setPasskeys(Array.isArray(data.passkeys) ? (data.passkeys as any[]) : [])
+          setPasskeys(readPasskeys(data.passkeys))
 
           setRepFirstName(data.rep_first_name || '')
           setRepMiddleName(data.rep_middle_name || '')
@@ -796,25 +795,25 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
     loadFullClubData()
   }, [isOpen, clubIdProp])
+  const initialMapCenter = useEffectEvent((): [number, number] => [clubLng, clubLat])
 
   // Initialize Map container when modal completes data loading
   useEffect(() => {
-    if (loading || !isOpen || !mapContainerRef.current) return
-
-    // Clean up existing map instance just in case
-    if (mapRef.current) {
-      mapRef.current.remove()
-      mapRef.current = null
-    }
-
-    try {
+    const container = mapContainerRef.current
+    if (loading || !isOpen || activeTab !== 'Profile' || !container) return
+    const controller = new AbortController()
+    let lookup: AbortController | undefined
+    let resizeTimer: number | undefined
+    async function mountMap(element: HTMLDivElement) {
+      const maptilersdk = await import('./settingsMap')
+      if (controller.signal.aborted) return
       const apiKey = import.meta.env.VITE_MAPTILER_API_KEY || 'YOUR_MAPTILER_API_KEY'
       maptilersdk.config.apiKey = apiKey
 
       const map = new maptilersdk.Map({
-        container: mapContainerRef.current,
+        container: element,
         style: maptilersdk.MapStyle.STREETS.DARK,
-        center: [clubLng, clubLat],
+        center: initialMapCenter(),
         zoom: 12,
         minZoom: 2,
         maxZoom: 18,
@@ -837,6 +836,9 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
 
       // Listen to map movements to reverse-geocode new location coordinate
       map.on('moveend', () => {
+        lookup?.abort()
+        lookup = new AbortController()
+        const { signal } = lookup
         const center = map.getCenter()
         setClubLat(center.lat)
         setClubLng(center.lng)
@@ -845,17 +847,15 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
         setGeocodingError(null)
 
         fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${center.lat}&lon=${center.lng}&zoom=18&addressdetails=1`, {
-          headers: {
-            'Accept-Language': 'en',
-            'User-Agent': 'isaac-website-settings-edit'
-          }
+          signal,
+          headers: { 'Accept-Language': 'en' }
         })
           .then(res => {
             if (!res.ok) throw new Error("Reverse geocoding error")
             return res.json()
           })
           .then(data => {
-            if (data && data.address) {
+            if (!signal.aborted && data && data.address) {
               const addr = data.address
               const city = addr.city || addr.town || addr.village || addr.suburb || addr.county || ''
               const postcode = addr.postcode || ''
@@ -883,30 +883,36 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
             }
           })
           .catch(err => {
+            if (signal.aborted) return
             console.error("Nominatim reverse geocode failed:", err)
             setGeocodingError("Failed to fetch address. Please fill inputs manually.")
           })
           .finally(() => {
-            setIsResolvingAddress(false)
+            if (lookup?.signal === signal) setIsResolvingAddress(false)
           })
       })
 
       // Fix sizes after render transitions complete
-      setTimeout(() => {
+      resizeTimer = window.setTimeout(() => {
         if (mapRef.current) mapRef.current.resize()
       }, 400)
-
-    } catch (err) {
-      console.error("Map initialization failed inside SettingsModal:", err)
     }
+    void mountMap(container).catch(err => {
+      if (controller.signal.aborted) return
+      setGeocodingError('Map unavailable. Please enter the address manually.')
+      console.error("Map initialization failed inside SettingsModal:", err)
+    })
 
     return () => {
+      controller.abort()
+      lookup?.abort()
+      window.clearTimeout(resizeTimer)
       if (mapRef.current) {
         mapRef.current.remove()
         mapRef.current = null
       }
     }
-  }, [loading, isOpen])
+  }, [loading, isOpen, activeTab])
 
   const toggleActivity = (activity: string) => {
     setClubActivities(prev =>
@@ -1712,7 +1718,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
                         }`}
                       placeholder="Enter current password"
                       value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      onChange={(e) => { setCurrentPassword(e.target.value); setCurrentPasswordValid(null) }}
                       onCopy={(e) => {
                         e.preventDefault()
                         triggerCopyPasteWarning('current')
@@ -2030,7 +2036,7 @@ export default function SettingsModal({ isOpen, onClose, clubId: clubIdProp, onS
                     <p className="security-empty">No passkeys registered yet.</p>
                   ) : (
                     <ul className="passkey-list">
-                      {passkeys.map((pk: any) => (
+                      {passkeys.map(pk => (
                         <li key={pk.credentialId} className="passkey-item">
                           <div className="passkey-item-info">
                             <span className="passkey-item-name">{pk.name}</span>

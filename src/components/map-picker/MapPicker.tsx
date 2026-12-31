@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useEffectEvent, useState } from 'react'
 import * as maptilersdk from '@maptiler/sdk'
 import '@maptiler/sdk/dist/maptiler-sdk.css'
 import './MapPicker.css'
@@ -33,9 +33,10 @@ export default function MapPicker({
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
 
   // Default coordinate: Center of India [lng, lat]
-  const defaultLng = longitude ?? 78.9629
-  const defaultLat = latitude ?? 20.5937
-  const initialZoom = latitude && longitude ? 13 : 4
+  const [initialView] = useState(() => ({
+    center: [longitude ?? 78.9629, latitude ?? 20.5937] as [number, number],
+    zoom: latitude && longitude ? 13 : 4
+  }))
 
   // Reverse geocode lat/lng to regional data
   const handleReverseGeocode = (lat: number, lng: number) => {
@@ -88,6 +89,7 @@ export default function MapPicker({
   }
 
   // Initialize Map
+  const onMapMove = useEffectEvent(handleReverseGeocode)
   useEffect(() => {
     if (!mapContainerRef.current) return
 
@@ -103,8 +105,7 @@ export default function MapPicker({
       const map = new maptilersdk.Map({
         container: mapContainerRef.current,
         style: maptilersdk.MapStyle.STREETS.DARK,
-        center: [defaultLng, defaultLat],
-        zoom: initialZoom,
+        ...initialView,
         minZoom: 2,
         maxZoom: 19,
         navigationControl: false,
@@ -125,7 +126,7 @@ export default function MapPicker({
         const center = map.getCenter()
         const lat = Number(center.lat.toFixed(6))
         const lng = Number(center.lng.toFixed(6))
-        handleReverseGeocode(lat, lng)
+        onMapMove(lat, lng)
       })
 
       // Fix sizes after render
@@ -145,7 +146,7 @@ export default function MapPicker({
     } catch (err) {
       console.error('Failed to initialize MapTiler map:', err)
     }
-  }, [])
+  }, [initialView])
 
   // Search address / institution via geocoding
   const handleSearch = async (e?: React.FormEvent) => {

@@ -14,6 +14,12 @@ export function hasLocation(club: Club) {
     (club.latitude !== 0 || club.longitude !== 0)
 }
 
+// Geographic extent of the local equirectangular NASA Black Marble crop.
+export function onMap(club: Club) {
+  return hasLocation(club) && club.longitude >= 64 && club.longitude <= 100
+    && club.latitude >= 4 && club.latitude <= 38
+}
+
 function normal(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '')
 }

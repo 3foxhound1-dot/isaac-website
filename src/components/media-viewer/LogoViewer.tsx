@@ -2,35 +2,9 @@ import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { loadGLTFModel } from '../logo-3d/logoModel'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { getDeviceTier } from '../logo-3d/deviceTier'
-
-let cachedGLTF: GLTF | null = null
-let loadPromise: Promise<GLTF> | null = null
-
-function loadGLTFModel(): Promise<GLTF> {
-  if (cachedGLTF) return Promise.resolve(cachedGLTF)
-  if (!loadPromise) {
-    const loader = new GLTFLoader()
-    loadPromise = new Promise((resolve, reject) => {
-      loader.load(
-        '/logo/isaac-logo.glb',
-        (gltf) => {
-          cachedGLTF = gltf
-          resolve(gltf)
-        },
-        undefined,
-        (error) => {
-          console.error('Failed to load ISAAC 3D model in viewer:', error)
-          loadPromise = null
-          reject(error)
-        }
-      )
-    })
-  }
-  return loadPromise
-}
 
 export default function LogoViewer() {
   const canvasContainerRef = useRef<HTMLDivElement>(null)
@@ -167,6 +141,8 @@ export default function LogoViewer() {
         }
       }
       animate()
+    }).catch(error => {
+      if (!isDisposed) console.warn('Unable to load the logo model', error)
     })
 
     return () => {

@@ -7,6 +7,7 @@
   color: var(--paper);
   font: 400 clamp(1.06rem, 1rem + .2vw, 1.25rem)/1.58 'D-Din', sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 .sky-home * { box-sizing: border-box; }
 .sky-home :is(h1,h2,h3,p,figure) { margin: 0; }
@@ -120,11 +121,22 @@
 .sky-hero::after {
   content: '';
   z-index: -1;
-  background: linear-gradient(to bottom, #0c0a18a3, #100c1b5c 31%, #110c1905 52%, #08081069 71%, #0c0d11 100%);
+  background: linear-gradient(
+    to bottom,
+    #0c0a18a3 0%,
+    #100c1b5c 30%,
+    #110c1905 48%,
+    rgba(12, 14, 23, 0.26) 63%,
+    rgba(12, 14, 23, 0.62) 77%,
+    rgba(12, 13, 19, 0.89) 90%,
+    #0c0d11 100%
+  );
 }
 .sky-hero h1 {
   font-size: clamp(1.65rem, min(5vw + 14px, 9.3svh, 8.35vw), 6rem);
   line-height: 1.04;
+  letter-spacing: 0.02em;
+  word-spacing: 0.04em;
   text-shadow: 0 3px 23px #0b071952;
 }
 .sky-intro > p {
@@ -141,11 +153,51 @@
 }
 .sky-stories { width: min(87%, 1310px); margin-inline: auto; }
 .sky-spread { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8%; }
-.sky-stories > section { padding-block: clamp(58px, 7vw, 126px); }
+.sky-stories > section {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(58px, 7vw, 126px);
+}
 .sky-stories > section + section { border-top: 1px solid var(--rule); }
+.sky-home .sky-story::before,
+.sky-home .weekly::before,
+.sky-home .sky-past::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.sky-home .sky-story::before {
+  inset: -8% -18% -16%;
+  background: radial-gradient(
+    ellipse 45% 52% at 30% 48%,
+    rgba(246, 215, 162, 0.058) 0%,
+    rgba(246, 215, 162, 0.022) 46%,
+    transparent 74%
+  );
+}
+.sky-home .weekly::before {
+  inset: -12% -18%;
+  background: radial-gradient(
+    ellipse 46% 54% at 70% 42%,
+    rgba(171, 201, 236, 0.058) 0%,
+    rgba(145, 178, 218, 0.022) 44%,
+    transparent 74%
+  );
+}
+.sky-home .sky-past::before {
+  inset: -10% -18%;
+  background: radial-gradient(
+    ellipse 44% 52% at 30% 55%,
+    rgba(246, 215, 162, 0.038) 0%,
+    rgba(246, 215, 162, 0.014) 45%,
+    transparent 72%
+  );
+}
 .sky-stories img { width: 100%; height: auto; display: block; }
 .sky-stories figcaption { color: #d2c9bf; font-size: .92rem; margin-top: 12px; }
-.sky-story h2 { font: 400 clamp(3.9rem,6.8vw,7rem)/.96 'Allura',cursive; color: var(--gold); }
+.sky-story figcaption { font-size: .82rem; margin-top: 10px; color: #c7bfb4; }
+.sky-story h2 { font: 400 clamp(4.2rem,7.4vw,7.7rem)/.96 'Allura',cursive; color: var(--gold); }
 .sky-copy p, .sky-event p, .sky-invite p { margin-top: 1em; color: #dedce2; text-wrap: pretty; }
 .weekly-image-link {
   display: block;
@@ -154,7 +206,11 @@
   background-color: #06070a;
   overflow: hidden;
   touch-action: pan-y;
+  box-shadow:
+    0 28px 72px -28px rgba(0, 0, 0, 0.8),
+    0 0 72px -12px rgba(171, 201, 236, 0.055);
 }
+.weekly-preview { display: block; width: 100%; height: 100%; object-fit: contain; }
 .weekly-image-link .morph-slider {
   width: 100%;
   height: 100%;
@@ -221,7 +277,15 @@
 .sky-home .weekly-links .sky-link { margin-top: 0; }
 .weekly-links svg { flex-shrink: 0; }
 .sky-past h2 { margin-bottom: .9em; }
-.sky-stories .event-view { aspect-ratio: 4/3; object-fit: contain; background: #08090b; }
+.sky-stories .event-view {
+  aspect-ratio: 4/3;
+  object-fit: contain;
+  background: #08090b;
+  mask-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.55) 0%, #000 7%, #000 93%, rgba(0, 0, 0, 0.55) 100%),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.55) 0%, #000 7%, #000 93%, rgba(0, 0, 0, 0.55) 100%);
+  mask-composite: intersect;
+}
 .sky-event { border-bottom: 1px solid var(--rule); scroll-margin-block: 98px 20px; }
 .sky-event-panel img { display: none; }
 .sky-event button svg { flex: none; margin-left: auto; color: var(--gold); }
@@ -257,6 +321,14 @@
   .sky-event-panel:not([hidden]) { display: grid; grid-template-columns: 46% 1fr; gap: 5%; align-items: center; padding-top: 22px; }
   .sky-event-panel img { display: block; }
   .sky-past h2 { margin-bottom: .55em; }
+  .sky-home .sky-past::before {
+    background: radial-gradient(
+      ellipse 56% 52% at 38% 42%,
+      rgba(246, 215, 162, 0.032) 0%,
+      rgba(246, 215, 162, 0.012) 45%,
+      transparent 74%
+    );
+  }
 }
 .sky-home .sky-quote {
   scroll-margin-top: 120px;
@@ -315,7 +387,19 @@
 }
 .sky-invite::before {
   content: ''; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg,#111317 44%,transparent 90%),linear-gradient(transparent 65%,#111317c2);
+  background:
+    linear-gradient(to bottom, #0c0d11 0%, rgba(12, 13, 17, 0.45) 14%, transparent 30%),
+    linear-gradient(to top, rgba(6, 6, 9, 0.96) 0%, rgba(10, 11, 15, 0.52) 14%, transparent 34%),
+    linear-gradient(90deg, #111317 42%, rgba(17, 19, 23, 0.55) 58%, transparent 88%);
+}
+.sky-invite::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--fade-dots);
+  mask-image: radial-gradient(ellipse 24% 55% at 51% 48%, black, transparent);
 }
 .sky-invite p { max-width: min(48ch, 54%); }
 .sky-invite > div { display: flex; flex-wrap: wrap; column-gap: clamp(16px, 4vw, 36px); }
@@ -323,6 +407,22 @@
   .sky-stories { width: 89%; }
   .sky-spread { grid-template-columns: 1fr; gap: 30px; }
   .sky-story figure { order: 1; }
+  .sky-home .sky-story::before {
+    background: radial-gradient(
+      ellipse 68% 46% at 50% 72%,
+      rgba(246, 215, 162, 0.055) 0%,
+      rgba(246, 215, 162, 0.02) 46%,
+      transparent 74%
+    );
+  }
+  .sky-home .weekly::before {
+    background: radial-gradient(
+      ellipse 68% 46% at 50% 62%,
+      rgba(171, 201, 236, 0.055) 0%,
+      rgba(145, 178, 218, 0.02) 44%,
+      transparent 74%
+    );
+  }
   .sky-hero { padding: max(114px, 16svh) 5% max(54px, 8svh); gap: 32svh; }
 
   .sky-invite { padding-inline: 5.5%; padding-bottom: 76px; }
@@ -336,7 +436,20 @@
   .sky-event button svg { grid-area: 1/2/3/3; }
   .sky-event-panel:not([hidden]) { grid-template-columns: 1fr; gap: 14px; padding-block: 16px 20px; }
   .sky-invite img { width: 122%; height: 120%; right: -11%; top: -10%; }
-  .sky-invite::before { background: linear-gradient(100deg, #080910ed, #08091091); }
+  .sky-invite::before {
+    background:
+      linear-gradient(to bottom, #0c0d11 0%, rgba(12, 13, 17, 0.35) 14%, transparent 28%),
+      linear-gradient(to top, rgba(6, 6, 9, 0.94) 0%, rgba(8, 9, 13, 0.42) 14%, transparent 32%),
+      linear-gradient(100deg, #080910ed, #08091091);
+  }
+  .sky-home .sky-past::before {
+    background: radial-gradient(
+      ellipse 70% 48% at 50% 44%,
+      rgba(246, 215, 162, 0.032) 0%,
+      rgba(246, 215, 162, 0.012) 45%,
+      transparent 74%
+    );
+  }
   .sky-invite h2 { font-size: clamp(1.5rem, 7.5vw, 1.8rem); }
   .sky-invite .sky-link { gap: 12px; }
 }
@@ -361,7 +474,15 @@
     mask-image: linear-gradient(transparent, black 19%, black 81%, transparent);
   }
   .sky-hero::after {
-    background: linear-gradient(#15121d45, transparent 43%, #0c0d1108 57%, #0c0d11 85%);
+    background: linear-gradient(
+      to bottom,
+      #15121d45 0%,
+      transparent 40%,
+      #0c0d1108 55%,
+      rgba(13, 14, 22, 0.45) 70%,
+      rgba(12, 13, 19, 0.88) 83%,
+      #0c0d11 94%
+    );
   }
   .sky-hero:has(.cookie-consent-bar) .sky-photo { top: 15%; height: min(53%, 100vw + 72px); }
   .sky-hero:has(.cookie-consent-bar)::after {

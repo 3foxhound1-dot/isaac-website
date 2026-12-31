@@ -10,7 +10,23 @@ export interface Programme {
   photos?: { src: string; caption: string }[]
 }
 
+export type PosterEvent = Programme & { poster: string }
+
+export function hasPoster(event: Programme): event is PosterEvent {
+  return !!event.poster
+}
+
 const indiaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' })
+const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
+
+export function programmeDate({ date, endDay }: Programme, showYear = true) {
+  const days = Number(date.slice(-2)) + (endDay ? '–' + endDay : '')
+  return days + ' ' + monthName.format(new Date(date)) + (showYear ? ' ' + date.slice(0, 4) : '')
+}
+
+export function posterUrl(poster: string) {
+  return '/images/programme/' + poster + '.webp'
+}
 
 export function eventId(title: string) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
@@ -26,15 +42,24 @@ export function schedule(now = new Date()) {
 }
 
 // Dates come from the programmes, not the publication dates of their Instagram posts.
-// The archive is newest first. Local posters are web copies of the Drive originals.
+// Web copies use the Drive artwork, except Cosmothon (Instagram, contact strip omitted).
 export const programmes: Programme[] = [
   {
     date: '2026-12-04', endDay: 22,
     title: 'Cosmothon',
     byline: 'Cosmino, ISAAC and Deep Sky West',
     format: 'Hackathon',
-    description: 'What would you build for someone observing the night sky? Cosmino invited individuals and teams of up to four to enter software, AI and machine learning, hardware or open projects. Entries closed on 13 December, with final results scheduled for 22 December.',
+    description: 'What would you build for someone observing the night sky? Cosmino invited individuals and teams of up to four to enter software, AI and machine learning, hardware or open projects. Registration closed on 12 December. Projects were due on 13 December, with final results scheduled for 22 December.',
+    poster: 'cosmothon',
     post: 'cosmino.space/p/Dgjiom9ju1-',
+  },
+  {
+    date: '2026-12-17',
+    title: 'Reach for the Stars',
+    byline: 'Mike Massimino · Online',
+    format: 'Talk',
+    description: 'What does it take to become an astronaut? Open Ideas Lab and ISAAC invited former NASA astronaut Mike Massimino to talk about his childhood dream of flying in space and the obstacles he faced along the way.',
+    poster: 'massimino',
   },
   {
     date: '2026-12-04',

@@ -1,4 +1,9 @@
-.faq-route-layout {background:#0b0e0f}
+.faq-route-layout {
+  background:
+    radial-gradient(ellipse 46% 540px at 22% 360px, rgba(165, 209, 202, 0.055), transparent 72%),
+    radial-gradient(ellipse 40% 420px at 84% 22%, rgba(165, 209, 202, 0.03), transparent 70%),
+    #0b0e0f;
+}
 .isaac-faq {
   width:min(89%,1320px);
   margin:auto;
@@ -40,7 +45,7 @@
 .isaac-faq summary::after {content:'+';font:400 1.65rem/1 Montserrat,sans-serif;color:#abc9ec}
 .isaac-faq [open] summary::after {content:'−'}
 .isaac-faq summary:hover, .isaac-faq [open] summary, .isaac-faq a {color:#abc9ec}
-.isaac-faq a {text-underline-offset:4px}
+.isaac-faq a {text-underline-offset:4px;overflow-wrap:anywhere}
 .isaac-faq a:hover {color:#fffaf2}
 .isaac-faq :focus-visible {outline:2px solid #abc9ec;outline-offset:4px}
 .isaac-faq p {margin:0 5% 24px 0;color:#dddfdf;max-width:60ch}

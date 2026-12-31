@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+// Adapted from React Bits Flex Carousel by David Haz, https://reactbits.dev/components/flex-carousel
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { CSSProperties, Ref } from 'react';
 import { Renderer, Program, Mesh, Triangle, Plane, Texture, RenderTarget } from 'ogl';
-import DitherVeil, { type DitherVeilProps } from '../dither-veil/DitherVeil';
+import type { DitherVeilProps } from '../dither-veil/DitherVeil';
 
 import './FlexCarousel.css';
+
+const DitherVeil = lazy(() => import('../dither-veil/DitherVeil'));
+
+export interface FlexCarouselHandle {
+  next: () => void;
+  prev: () => void;
+}
 
 type BendPreset = 'liquid' | 'ribbon' | 'vortex' | 'arch';
 type CurlMode = 'twist' | 'rise' | 'fall';
@@ -31,6 +39,8 @@ interface PresetValues {
 }
 
 export interface FlexCarouselProps extends Partial<PresetValues> {
+  ref?: Ref<FlexCarouselHandle>;
+  ariaLabel?: string;
   items?: FlexCarouselItem[];
   preset?: BendPreset;
   intro?: CarouselIntro;
@@ -120,6 +130,7 @@ interface Draw {
 
 interface Engine {
   wake: () => void;
+  move: (delta: number) => void;
   setItems: (items: FlexCarouselItem[]) => void;
   closeFocus: () => boolean;
 }
@@ -220,7 +231,7 @@ const BEND_PRESETS: Record<BendPreset, PresetValues> = {
 const FIT_ASPECT: Record<string, number> = { portrait: 0.75, square: 1, landscape: 4 / 3 };
 const TAPS = 12;
 const PIXEL_BUDGET = 4.5e6;
-const INTRO_DURATION: Record<string, number> = { rise: 2.1, bloom: 1.6, spin: 2.2, deal: 1.5, fade: 0.35 };
+const INTRO_DURATION: Record<string, number> = { rise: 1.15, bloom: 1.6, spin: 2.2, deal: 1.5, fade: 0.35 };
 
 const wrap = (value: number, size: number) => ((((value + size / 2) % size) + size) % size) - size / 2;
 const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
@@ -273,7 +284,6 @@ void main() {
   float cardAspect = uSize.x / uSize.y;
   float imageAspect = uImage.x / max(uImage.y, 1.0);
   vec2 scale = imageAspect > cardAspect ? vec2(cardAspect / imageAspect, 1.0) : vec2(1.0, imageAspect / cardAspect);
-  scale /= 1.08;
   vec2 uv = vec2(local.x, 1.0 - local.y);
   uv = (uv - 0.5) * scale + 0.5;
   uv.x += uShift * (1.0 - scale.x) * 0.5;
@@ -304,6 +314,7 @@ uniform float uInner;
 uniform float uOuter;
 uniform float uFlow;
 uniform float uCurl;
+uniform float uFlatHalf;
 uniform float uDispersion;
 uniform float uStrength;
 uniform float uSceneAlpha;
@@ -330,6 +341,8 @@ void main() {
   float slope = 16.0 * t * t * (1.0 - t) * (1.0 - t);
   float reachX = rel.x / (uResolution.x * 0.5);
   float side = smoothstep(0.02, 0.3, abs(reachX)) * (uCurl == 0.0 ? sign(reachX) : uCurl);
+  // Leave enough undistorted space for the entire centred poster on narrow screens.
+  side *= smoothstep(uFlatHalf, uFlatHalf + uResolution.x * 0.15, abs(frag.x - uResolution.x * 0.5));
   float lift = ramp * side * uFlow * uStrength;
   vec2 swirl = along * along.y * side * slope * uFlow * uStrength * 0.35;
   vec2 drift = vec2(0.0, -lift) - swirl;
@@ -381,6 +394,8 @@ const Digits = ({ value }: { value: number }) => (
 );
 
 const FlexCarousel = ({
+  ref,
+  ariaLabel = 'Image carousel',
   items = DEFAULT_ITEMS,
   preset = 'liquid',
   intro = 'rise',
@@ -417,6 +432,11 @@ const FlexCarousel = ({
   const engineRef = useRef<Engine | null>(null);
   const callbacksRef = useRef<Callbacks>({ onChange, onSelect });
   const [active, setActive] = useState(0);
+  const activeRef = useRef(0);
+  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [unavailable, setUnavailable] = useState(false);
+  const still = reduced || unavailable;
+  const swipeStart = useRef<number | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [focusOpen, setFocusOpen] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -445,6 +465,23 @@ const FlexCarousel = ({
 
   const list = items && items.length ? items : DEFAULT_ITEMS;
   const itemsKey = list.map(item => item.src).join('|');
+
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(motion.matches);
+    motion.addEventListener('change', update);
+    return () => motion.removeEventListener('change', update);
+  }, []);
+
+  function move(delta: number) {
+    if (engineRef.current) return engineRef.current.move(delta);
+    const next = (activeRef.current + delta + list.length) % list.length;
+    activeRef.current = next;
+    setActive(next);
+    onChange?.(next, list[next]);
+  }
+
+  useImperativeHandle(ref, () => ({ next: () => move(1), prev: () => move(-1) }));
 
   useEffect(() => {
     itemsRef.current = list;
@@ -481,9 +518,18 @@ const FlexCarousel = ({
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return undefined;
+    if (!container || still) return;
 
+    // OGL requires a live context. Keep a usable image row on software-only devices.
+    const canvas = document.createElement('canvas');
+    const useStillRow = () => setUnavailable(true);
+    if (!canvas.getContext('webgl2', { alpha: true, depth: false, antialias: false })) {
+      const fallback = requestAnimationFrame(useStillRow);
+      return () => cancelAnimationFrame(fallback);
+    }
+    canvas.addEventListener('webglcontextlost', useStillRow);
     const renderer = new Renderer({
+      canvas,
       dpr: Math.min(window.devicePixelRatio || 1, 2),
       alpha: true,
       premultipliedAlpha: true,
@@ -491,12 +537,7 @@ const FlexCarousel = ({
       depth: false
     });
     const gl = renderer.gl;
-    if (!renderer.isWebgl2) {
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return undefined;
-    }
     gl.clearColor(0, 0, 0, 0);
-    const canvas = gl.canvas;
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
@@ -546,6 +587,7 @@ const FlexCarousel = ({
       uOuter: { value: 80 },
       uFlow: { value: 0 },
       uCurl: { value: 0 },
+      uFlatHalf: { value: 0 },
       uDispersion: { value: 0 },
       uStrength: { value: 0 },
       uSceneAlpha: { value: 0 }
@@ -561,7 +603,6 @@ const FlexCarousel = ({
       })
     });
 
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const anisotropy = renderer.getExtension('EXT_texture_filter_anisotropic') ? 8 : 0;
 
     let slots: Slot[] = [];
@@ -574,7 +615,7 @@ const FlexCarousel = ({
     let wheelAt = 0;
     let raf = 0;
     let last = performance.now();
-    let visible = true;
+    let visible = false;
     let alive = true;
     let dirty = true;
     let activeIndex = -1;
@@ -627,7 +668,7 @@ const FlexCarousel = ({
         dispose: () => {}
       };
       const image = new Image();
-      image.crossOrigin = 'anonymous';
+      if (new URL(item.src, document.baseURI).origin !== location.origin) image.crossOrigin = 'anonymous';
       image.decoding = 'async';
       image.onload = () => {
         if (!alive || !slots.includes(slot)) return;
@@ -734,6 +775,12 @@ const FlexCarousel = ({
     };
 
     const step = (m: Metrics, delta: number) => {
+      // Allow a click before the first rendered frame to advance the row.
+      if (resnap) {
+        pos = goal = lastPos = m.centers[activeRef.current] ?? m.centers[0];
+        layout = m;
+        resnap = false;
+      }
       let at = snapPoint(m, goal);
       let index = nearest(m, at);
       const n = m.centers.length;
@@ -797,7 +844,11 @@ const FlexCarousel = ({
     };
 
     const skipIntro = () => {
-      if (introState.running) introState.t = 1;
+      if (introState.done) return;
+      introState.running = false;
+      introState.done = true;
+      introState.t = 1;
+      setRevealed(true);
     };
 
     const introEffects = () => {
@@ -847,7 +898,7 @@ const FlexCarousel = ({
     };
 
     const beginIntro = (s: Settings, m: Metrics) => {
-      const kind = reducedMotion && s.intro !== 'none' ? 'fade' : s.intro;
+      const kind = s.intro;
       introState.kind = INTRO_DURATION[kind] ? kind : 'none';
       introState.running = introState.kind !== 'none';
       introState.done = !introState.running;
@@ -861,20 +912,32 @@ const FlexCarousel = ({
       }
     };
 
-    const resize = () => {
+    // Resizing clears the drawing buffer. Do it only in the frame which repaints it.
+    let resizePending = true;
+    const applyResize = () => {
+      resizePending = false;
       width = Math.max(1, container.clientWidth);
       height = Math.max(1, container.clientHeight);
       renderer.dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
       renderer.setSize(width, height);
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
       target.setSize(Math.max(2, Math.round(width * renderer.dpr)), Math.max(2, Math.round(height * renderer.dpr)));
       lensUniforms.tScene.value = target.texture;
+      lens.ready = false;
+      lens.vx = lens.vy = 0;
       dirty = true;
+    };
+
+    const resize = () => {
+      resizePending = true;
       start();
     };
 
     const frame = (now: number) => {
       raf = 0;
-      if (!alive) return;
+      if (!alive || !visible) return;
+      if (resizePending) applyResize();
       const s = settingsRef.current;
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
@@ -888,13 +951,15 @@ const FlexCarousel = ({
       let animating = false;
 
       if (resnap) {
-        goal = snapPoint(m, goal);
+        goal = m.centers[activeRef.current] ?? m.centers[0];
         pos = goal;
+        lastPos = pos;
         vel = 0;
         resnap = false;
       } else if (layout && layout.loop !== m.loop) {
         pos = remap(layout, m, pos);
         goal = remap(layout, m, goal);
+        lastPos = pos;
         pointer.startPos = pos + (pointer.x - pointer.startX);
         animating = true;
       }
@@ -924,7 +989,7 @@ const FlexCarousel = ({
       }
       if (!pointer.dragging) {
         const spinning = introState.running && introState.kind === 'spin';
-        const stiffness = spinning ? 9 : mode === 'wheel' ? 80 : 55;
+        const stiffness = spinning ? 9 : mode === 'wheel' ? 100 : 135;
         const damping = 2 * Math.sqrt(stiffness);
         const steps = Math.ceil(dt / (1 / 240));
         const h = dt / steps;
@@ -953,6 +1018,7 @@ const FlexCarousel = ({
       const current = nearest(m, pos);
       if (current !== activeIndex) {
         activeIndex = current;
+        activeRef.current = current;
         setActive(current);
         callbacksRef.current.onChange?.(current, itemsRef.current[current]);
       }
@@ -964,7 +1030,6 @@ const FlexCarousel = ({
 
       if (
         s.autoplay &&
-        !reducedMotion &&
         introState.done &&
         focus.target === 0 &&
         focus.t < 0.01 &&
@@ -979,14 +1044,14 @@ const FlexCarousel = ({
         autoplayAt = now;
         step(m, 1);
       }
-      if (s.autoplay && !reducedMotion) animating = true;
+      if (s.autoplay) animating = true;
 
       const travel = Math.abs(pos - lastPos) / dt;
       lastPos = pos;
-      const energyTarget = reducedMotion ? 0 : Math.min(travel / 2600, 1);
+      const energyTarget = Math.min(travel / 2600, 1);
       energy += (energyTarget - energy) * (1 - Math.exp(-dt / (energyTarget > energy ? 0.07 : 0.35)));
       if (energy > 0.001) animating = true;
-      const liquidAmount = reducedMotion ? 0 : s.liquid;
+      const liquidAmount = s.liquid;
       const push = Math.max(-1, Math.min(1, vel / 2200));
       const deformStiffness = 120;
       const deformDamping = 2 * Math.sqrt(deformStiffness) * 0.32;
@@ -1068,8 +1133,10 @@ const FlexCarousel = ({
             if (Math.abs(rel) - w / 2 > width + 40) continue;
             const fx = effects.card ? effects.card(rel) : null;
             let x = homeX + rel + (fx ? fx.x : 0);
-            let scale = shrink * (fx ? fx.scale : 1);
-            let alpha = fx ? fx.alpha : 1;
+            // Emphasise the centred poster without a jump at the selection boundary.
+            const distance = easeInOut(Math.abs(rel) / (w + s.gap));
+            let scale = shrink * (fx ? fx.scale : 1) * (1 - distance * 0.065);
+            let alpha = (fx ? fx.alpha : 1) * (1 - distance * 0.35);
             if (focusAmount > 0) {
               if (i === focus.index && Math.abs(rel) < w) {
                 scale *= 1 + (focusScale - 1) * focusEase;
@@ -1098,7 +1165,7 @@ const FlexCarousel = ({
           cardProgram.uniforms.uImage.value = slot.image;
           cardProgram.uniforms.uAlpha.value = draw.alpha;
           cardProgram.uniforms.uReady.value = slot.ready;
-          cardProgram.uniforms.uShift.value = reducedMotion ? 0 : Math.max(-1, Math.min(1, draw.rel / (width * 0.75)));
+          cardProgram.uniforms.uShift.value = Math.max(-1, Math.min(1, draw.rel / (width * 0.75)));
           cardProgram.uniforms.uPlaceholder.value = slot.color;
           renderer.render({ scene: cardMesh, target, clear: first });
           first = false;
@@ -1130,7 +1197,8 @@ const FlexCarousel = ({
         const inner = Math.max(4, s.reach * (spanW + spanH) * 0.5);
         lensUniforms.uInner.value = inner;
         lensUniforms.uOuter.value = inner * 1.6;
-        lensUniforms.uFlow.value = s.bend * (spanW + spanH) * 0.45;
+        lensUniforms.uFlatHalf.value = Math.min(width * 0.37, Math.max(...m.widths) / 2 + 1);
+        lensUniforms.uFlow.value = Math.min(s.bend * (spanW + spanH) * 0.45, (height - m.cardH) * 0.49);
         lensUniforms.uCurl.value = s.curl === 'rise' ? 1 : s.curl === 'fall' ? -1 : 0;
         lensUniforms.uDispersion.value = s.dispersion * 0.12 * (1 + Math.abs(deform) * liquidAmount * 1.2);
         lensUniforms.uStrength.value = effects.strength * (1 - focusEase);
@@ -1139,12 +1207,12 @@ const FlexCarousel = ({
       }
 
       let nextHover = '';
-      if (pointer.over && !pointer.dragging && introState.done && s.focusOnClick) {
+      if (pointer.over && !pointer.dragging && introState.done && (s.focusOnClick || callbacksRef.current.onSelect)) {
         const hit = instances.find(
           inst => pointer.x >= inst.x0 && pointer.x <= inst.x1 && pointer.y >= inst.y0 && pointer.y <= inst.y1
         );
         if (focus.target > 0) nextHover = 'close';
-        else if (hit) nextHover = 'open';
+        else if (hit) nextHover = hit.index === activeIndex || s.focusOnClick ? 'open' : 'select';
       }
       if (nextHover !== hover) {
         hover = nextHover;
@@ -1152,7 +1220,7 @@ const FlexCarousel = ({
         else container.removeAttribute('data-hover');
       }
 
-      if (visible && (animating || waiting || dirty || pointer.down)) raf = requestAnimationFrame(frame);
+      if (!raf && (animating || waiting || dirty || mode === 'wheel')) raf = requestAnimationFrame(frame);
     };
 
     const start = () => {
@@ -1167,7 +1235,7 @@ const FlexCarousel = ({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== undefined && e.button > 0) return;
+      if (!e.isPrimary || e.button > 0) return;
       if ((e.target as HTMLElement)?.closest('.flex-carousel__dither-frame')) return;
       if ((e.target as HTMLElement)?.closest('.flex-carousel__dither-overlay')) {
         closeFocus();
@@ -1186,10 +1254,7 @@ const FlexCarousel = ({
       pointer.dragging = false;
       pointer.samples = [{ x, t: performance.now() }];
       interactedAt = performance.now();
-      if (Math.abs(vel) > 40) {
-        goal = pos;
-        vel = 0;
-      }
+      container.setPointerCapture(e.pointerId);
       dirty = true;
       start();
     };
@@ -1211,14 +1276,7 @@ const FlexCarousel = ({
           }
           if (Math.abs(dx) > slop) {
             pointer.dragging = true;
-            pointer.startX = x;
-            pointer.startPos = pos;
             closeFocus();
-            try {
-              container.setPointerCapture(e.pointerId);
-            } catch {
-              pointer.dragging = true;
-            }
             container.setAttribute('data-dragging', '');
           }
         }
@@ -1253,10 +1311,11 @@ const FlexCarousel = ({
         if (first && lastSample && lastSample.t > first.t && now - lastSample.t < 70) {
           velocity = -((lastSample.x - first.x) / (lastSample.t - first.t)) * 1000;
         }
+        velocity = Math.max(-2200, Math.min(2200, velocity));
         vel = velocity;
-        const landing = snapPoint(m, pos + velocity * 0.32);
+        const landing = snapPoint(m, pos + velocity * 0.2);
         goal = landing;
-        if (Math.abs(velocity) > 400 && Math.abs(landing - pos) < 1) step(m, velocity > 0 ? 1 : -1);
+        if (Math.abs(velocity) > 400 && nearest(m, landing) === nearest(m, pointer.startPos)) step(m, velocity > 0 ? 1 : -1);
         mode = 'spring';
         start();
         return;
@@ -1335,10 +1394,12 @@ const FlexCarousel = ({
         step(m, -1);
       } else if (e.key === 'Home') {
         e.preventDefault();
+        skipIntro();
         closeFocus();
         goTo(m, 0);
       } else if (e.key === 'End') {
         e.preventDefault();
+        skipIntro();
         closeFocus();
         goTo(m, slots.length - 1);
       } else if (e.key === 'Escape') {
@@ -1358,7 +1419,10 @@ const FlexCarousel = ({
       hasFocus = false;
     };
     const onVisibility = () => {
-      if (!document.hidden) start();
+      if (!document.hidden) {
+        dirty = true;
+        start();
+      }
     };
 
     container.addEventListener('pointerdown', onPointerDown);
@@ -1374,13 +1438,25 @@ const FlexCarousel = ({
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersectionObserver = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      start();
-    });
+    const intersectionObserver = new IntersectionObserver(entries => {
+      // Fast scroll and resize can deliver an exit and re-entry in one batch.
+      visible = entries[entries.length - 1].isIntersecting;
+      if (visible) {
+        dirty = true;
+        start();
+      }
+    }, { rootMargin: '48px 0px' });
     intersectionObserver.observe(container);
 
     engineRef.current = {
+      move: delta => {
+        const settings = settingsRef.current;
+        if (!settings || !slots.length) return;
+        skipIntro();
+        closeFocus();
+        interactedAt = performance.now();
+        step(metrics(settings), delta);
+      },
       wake: () => {
         dirty = true;
         start();
@@ -1415,10 +1491,11 @@ const FlexCarousel = ({
         clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
       }
+      canvas.removeEventListener('webglcontextlost', useStillRow);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
-  }, []);
+  }, [still]);
 
   const current = list[active] || list[0];
   const label = current ? current.title || current.alt || `Image ${active + 1}` : '';
@@ -1430,10 +1507,48 @@ const FlexCarousel = ({
       style={{ ...style, '--flex-carousel-half': `${Math.min(Math.max(cardHeight, 0.05), 1) * 50}%` } as CSSProperties}
       role="region"
       aria-roledescription="carousel"
-      aria-label="Image carousel"
+      aria-label={ariaLabel}
+      aria-keyshortcuts="ArrowLeft ArrowRight Home End Enter"
       tabIndex={0}
+      onKeyDown={still ? e => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') move(1);
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') move(-1);
+        else if (e.key === 'Home') move(-active);
+        else if (e.key === 'End') move(list.length - 1 - active);
+        else if (e.key === 'Enter' || e.key === ' ') onSelect?.(active, current);
+        else return;
+        e.preventDefault();
+      } : undefined}
     >
-      {ditherFocus && focusOpen && current && (
+      {still && (
+        <div className="flex-carousel__still" style={{ gap }} aria-hidden="true"
+          onPointerDown={e => {
+            if (e.button === 0 && e.isPrimary) swipeStart.current = e.clientX;
+          }}
+          onPointerCancel={() => { swipeStart.current = null; }}
+          onPointerUp={e => {
+            if (swipeStart.current === null || !e.isPrimary) return;
+            const dx = e.clientX - swipeStart.current;
+            swipeStart.current = null;
+            if (Math.abs(dx) > 30) move(dx < 0 ? 1 : -1);
+            else if (e.target instanceof HTMLImageElement) {
+              const delta = Number(e.target.dataset.offset);
+              if (delta) move(delta);
+              else onSelect?.(active, current);
+            }
+          }}>
+          {[-1, 0, 1].map(side => (
+            <div key={side} style={{ gap }}>
+              {(side === 0 ? [0] : [side, side * 2, side * 3]).map(offset => {
+                const item = list[(active + offset + list.length * 3) % list.length];
+                return <img key={offset} data-offset={offset} src={item.src} alt="" draggable={false} />;
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+      {!still && ditherFocus && focusOpen && current && (
+        <Suspense fallback={null}>
         <div
           className="flex-carousel__dither-overlay"
           data-closing={isClosing ? 'true' : undefined}
@@ -1472,9 +1587,10 @@ const FlexCarousel = ({
             />
           </div>
         </div>
+        </Suspense>
       )}
 
-      {captions && current && revealed && (
+      {captions && current && (revealed || still) && (
         <div className="flex-carousel__caption" aria-hidden="true">
           <span key={active} className="flex-carousel__title">
             {current.title || current.alt}
@@ -1488,7 +1604,7 @@ const FlexCarousel = ({
         </div>
       )}
       <div className="flex-carousel__live" aria-live="polite" aria-atomic="true">
-        {`${label}, ${active + 1} of ${list.length}`}
+        {`${current.alt || label}, ${active + 1} of ${list.length}`}
       </div>
     </div>
   );

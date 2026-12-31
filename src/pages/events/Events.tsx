@@ -1,20 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMediaViewer } from '../../components/media-viewer'
-import { eventId, schedule, type Programme } from './programme'
+import { eventId, hasPoster, posterUrl, programmeDate, programmes, schedule, type Programme } from './programme'
+import RecentEvents from './RecentEvents'
 import './Events.css'
 
-const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })
-
-function ProgrammeEntry({ event, showYear = false, anchor = true }: { event: Programme; showYear?: boolean; anchor?: boolean }) {
+function ProgrammeEntry({ event, showYear = false }: { event: Programme; showYear?: boolean }) {
   const { openImage } = useMediaViewer()
-  const { date, endDay, title, byline, format, description, photos, poster, post } = event
-  const day = Number(date.slice(-2))
-  const posterSrc = '/images/programme/' + poster + '.webp'
+  const { date, title, byline, format, description, photos, poster, post } = event
+  const posterSrc = poster && posterUrl(poster)
+  const posterLabel = title + ' · ' + programmeDate(event) + ' · ' + (showYear ? 'Event poster' : 'Archived poster')
 
   return (
-    <details className="programme-entry" id={anchor ? eventId(title) : undefined}>
+    <details className="programme-entry" id={eventId(title)}>
       <summary>
-        <time dateTime={date}>{day}{endDay && '–' + endDay} {monthName.format(new Date(date))}{showYear && ' ' + date.slice(0, 4)}</time>
+        <time dateTime={date}>{programmeDate(event, showYear)}</time>
         <span className="programme-name">
           <strong>{title}</strong>
           <span>{byline}</span>
@@ -27,8 +26,8 @@ function ProgrammeEntry({ event, showYear = false, anchor = true }: { event: Pro
           <p>{description}</p>
           <div className="programme-links">
             <a href={'/events#' + eventId(title)} target="_self">Link to event</a>
-            {poster && (
-              <button type="button" onClick={() => openImage(posterSrc, title + ' · Original poster')}>
+            {posterSrc && (
+              <button type="button" onClick={() => openImage(posterSrc, posterLabel)}>
                 View poster
               </button>
             )}
@@ -51,8 +50,8 @@ function ProgrammeEntry({ event, showYear = false, anchor = true }: { event: Pro
               </figure>
             ))}
           </div>
-        ) : poster && (
-          <button type="button" className="programme-poster" onClick={() => openImage(posterSrc, title + ' · Original poster')}
+        ) : posterSrc && (
+          <button type="button" className="programme-poster" onClick={() => openImage(posterSrc, posterLabel)}
             aria-label={'Enlarge poster for ' + title}>
             <img src={posterSrc} alt="" loading="lazy" />
           </button>
@@ -66,41 +65,52 @@ export default function Events() {
   const [query, setQuery] = useState('')
   const [year, setYear] = useState('')
   const [format, setFormat] = useState('')
-  const {upcoming, past} = schedule()
-  useEffect(() => {
-    function reveal() {
-      const target = document.getElementById(location.hash.slice(1))
-      if (target instanceof HTMLDetailsElement) {
-        target.open = true
-        target.scrollIntoView({ block: 'start' })
-      }
-    }
-    const frame = requestAnimationFrame(reveal)
-    window.addEventListener('hashchange', reveal)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('hashchange', reveal)
-    }
-  }, [])
-  const recent = past.slice(0, 2)
-  const years = [...new Set(past.map(event => event.date.slice(0, 4)))]
-  const formats = [...new Set(past.map(event => event.format))].sort()
-  // Keep the latest entries searchable without repeating them in the default list.
-  const filtering = Boolean(query.trim() || year || format)
-  const archive = filtering ? past : past.slice(recent.length)
-  const keywords = query.toLowerCase().trim().split(/\s+/)
-  const matches = archive.filter(event => {
-    if (year && !event.date.startsWith(year)) return false
-    if (format && event.format !== format) return false
-    const text = [event.title, event.byline, event.description, event.format, event.date].join(' ').toLowerCase()
-    return keywords.every(word => text.includes(word))
-  })
+  const { upcoming, past } = schedule()
 
   function resetFilters() {
     setQuery('')
     setYear('')
     setFormat('')
   }
+
+  const pendingFrame = useRef(0)
+  const followLink = useCallback(() => {
+    cancelAnimationFrame(pendingFrame.current)
+    const id = location.hash.slice(1)
+    const isEvent = programmes.some(event => eventId(event.title) === id)
+    if (!isEvent && id !== 'recent-events' && id !== 'past-events') return
+
+    // The carousel may link to an event hidden by the current archive filters.
+    if (isEvent && !document.getElementById(id)) resetFilters()
+    pendingFrame.current = requestAnimationFrame(() => {
+      const target = document.getElementById(id)
+      if (target instanceof HTMLDetailsElement) {
+        target.open = true
+        target.querySelector('summary')?.focus({ preventScroll: true })
+      }
+      target?.scrollIntoView({ block: 'start' })
+    })
+  }, [])
+
+  useEffect(() => {
+    pendingFrame.current = requestAnimationFrame(followLink)
+    window.addEventListener('hashchange', followLink)
+    return () => {
+      cancelAnimationFrame(pendingFrame.current)
+      window.removeEventListener('hashchange', followLink)
+    }
+  }, [followLink])
+
+  const recent = past.filter(hasPoster).slice(0, 9)
+  const years = [...new Set(past.map(event => event.date.slice(0, 4)))]
+  const formats = [...new Set(past.map(event => event.format))].sort()
+  const keywords = query.toLowerCase().trim().split(/\s+/)
+  const matches = past.filter(event => {
+    if (year && !event.date.startsWith(year)) return false
+    if (format && event.format !== format) return false
+    const text = [event.title, event.byline, event.description, event.format, event.date, programmeDate(event)].join(' ').toLowerCase()
+    return keywords.every(word => text.includes(word))
+  })
 
   return (
     <main className="event-archive">
@@ -120,27 +130,23 @@ export default function Events() {
         </small>
       </header>
 
-      <div className="programme-measure programme-current">
-        <section aria-labelledby="upcoming-title">
-          <h2 id="upcoming-title">Upcoming events</h2>
-          {upcoming.length ? upcoming.map(event => (
-            <ProgrammeEntry key={event.title} event={event} showYear />
-          )) : (
-            <>
-              <p>No dates announced yet.</p>
-              <div className="programme-links">
-                <a href="https://www.instagram.com/isaac.astro.india/" target="_blank" rel="noopener noreferrer">
-                  Follow ISAAC for updates <span aria-hidden="true">↗</span>
-                </a>
-              </div>
-            </>
-          )}
-        </section>
-        <section aria-labelledby="recent-title">
-          <h2 id="recent-title">Recent events</h2>
-          {recent.map(event => <ProgrammeEntry key={event.title} event={event} showYear anchor={!matches.includes(event)} />)}
-        </section>
-      </div>
+      <section className="programme-measure programme-current" aria-labelledby="upcoming-title">
+        <h2 id="upcoming-title">Upcoming events</h2>
+        {upcoming.length ? upcoming.map(event => (
+          <ProgrammeEntry key={event.title} event={event} showYear />
+        )) : (
+          <>
+            <p>No dates announced yet.</p>
+            <div className="programme-links">
+              <a href="https://www.instagram.com/isaac.astro.india/" target="_blank" rel="noopener noreferrer">
+                Follow ISAAC for updates <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </>
+        )}
+      </section>
+
+      {recent.length > 0 && <RecentEvents events={recent} onRevisit={followLink} />}
 
       <section id="past-events" className="programme-measure programme-index" aria-labelledby="archive-title">
         <div className="programme-toolbar">
@@ -165,7 +171,7 @@ export default function Events() {
         </div>
 
         <div role="status" className="programme-status">
-          {(!!query || !!format || !!year) && (
+          {(!!query.trim() || !!format || !!year) && (
             <>
               {matches.length === 0 ? 'No events match these filters.' : matches.length + (matches.length === 1 ? ' event' : ' events')}
               <button type="button" onClick={resetFilters}>Clear filters</button>
@@ -185,7 +191,7 @@ export default function Events() {
         <nav className="programme-links programme-more" aria-label="More from ISAAC">
           <a href="/clubs">Member clubs</a>
           <a href="/gallery">Gallery</a>
-          <a href="/resources?type=all-resources">Resources</a>
+          <a href="/publications">Publications</a>
           <a href="/login?role=club">Club sign in <span aria-hidden="true">→</span></a>
         </nav>
       </section>

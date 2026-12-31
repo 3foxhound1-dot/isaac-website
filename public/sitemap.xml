@@ -25,7 +25,7 @@
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://isaac.space/resources?type=all-resources</loc>
+    <loc>https://isaac.space/publications</loc>
     <lastmod>2026-09-11</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -34,12 +34,6 @@
     <loc>https://isaac.space/gallery</loc>
     <lastmod>2026-09-10</lastmod>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://isaac.space/resources?type=constellations</loc>
-    <lastmod>2026-09-11</lastmod>
-    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>

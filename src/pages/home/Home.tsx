@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, PointerEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
+import { useNearViewport } from '../../hooks/useNearViewport'
 import CookieConsent from '../../components/cookie-consent/CookieConsent'
 import Footer from '../../components/footer/footer'
-import MorphSlider from '../../components/morph-slider/MorphSlider'
 import type { MorphItem, MorphSliderHandle } from '../../components/morph-slider/MorphSlider'
 import SpecularButton from '../../components/specular-button/SpecularButton'
 import { photographyForumUrl, clubRegistrationUrl } from '../../forms'
 import { eventId } from '../events/programme'
 import './Home.css'
+
+const MorphSlider = lazy(() => import('../../components/morph-slider/MorphSlider'))
 
 interface ApowPicture {
   image: string
@@ -128,6 +130,8 @@ function Arrow() {
 function PictureOfWeek() {
   const [index, setIndex] = useState(0)
   const sliderRef = useRef<MorphSliderHandle>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const nearFrame = useNearViewport(frame, 160)
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const didDragRef = useRef(false)
   const current = pictures[index]
@@ -159,16 +163,6 @@ function PictureOfWeek() {
     if (post) window.open(post, '_blank', 'noopener,noreferrer')
   }
 
-  const onFrameKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault()
-      sliderRef.current?.next()
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault()
-      sliderRef.current?.prev()
-    }
-  }
-
   return (
     <section className="sky-spread weekly" id="apow" aria-labelledby="weekly-heading">
       <div className="sky-copy">
@@ -181,6 +175,7 @@ function PictureOfWeek() {
       </div>
       <figure>
         <div
+          ref={frame}
           className={post ? 'weekly-image-link is-linked' : 'weekly-image-link'}
           onDragStart={(e) => e.preventDefault()}
           onPointerDown={onPointerDown}
@@ -188,32 +183,33 @@ function PictureOfWeek() {
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd}
           onClick={onFrameClick}
-          onKeyDown={onFrameKeyDown}
         >
-          <MorphSlider
-            ref={sliderRef}
-            items={weeklySlides}
-            startIndex={0}
-            transition="melt"
-            duration={0.9}
-            intensity={0.5}
-            scale={2.4}
-            aberration={0.3}
-            drift={0}
-            fit="contain"
-            backgroundColor="#06070a"
-            overlayColor="#06070a"
-            dragThreshold={0.18}
-            radius={0}
-            loop={true}
-            ariaLabel="Astronomy Picture of the Week photographs"
-            stageTabIndex={0}
-            showFallback={true}
-            showCaptions={false}
-            showControls={false}
-            showIndicators={false}
-            onIndexChange={setIndex}
-          />
+          <Suspense fallback={<img className="weekly-preview" src={current.image} alt={current.alt} />}>
+            {nearFrame ? <MorphSlider
+              ref={sliderRef}
+              items={weeklySlides}
+              startIndex={0}
+              transition="melt"
+              duration={0.9}
+              intensity={0.5}
+              scale={2.4}
+              aberration={0.3}
+              drift={0}
+              fit="contain"
+              backgroundColor="#06070a"
+              overlayColor="#06070a"
+              dragThreshold={0.18}
+              radius={0}
+              loop={true}
+              ariaLabel="Astronomy Picture of the Week photographs"
+              stageTabIndex={0}
+              showFallback={true}
+              showCaptions={false}
+              showControls={false}
+              showIndicators={false}
+              onIndexChange={setIndex}
+            /> : <img className="weekly-preview" src={current.image} alt={current.alt} loading="lazy" />}
+          </Suspense>
         </div>
         <figcaption className="weekly-caption">
           <div className="weekly-controls">
@@ -222,7 +218,7 @@ function PictureOfWeek() {
             <button type="button" aria-label="Next picture" onClick={() => sliderRef.current?.next()}><Arrow /></button>
           </div>
           <div className="weekly-meta" aria-live="polite" aria-atomic="true">
-            <h3 className="weekly-title">
+            <h3 className="weekly-title" key={index}>
               {current.title}
               {current.credit && (
                 <span className="weekly-credit">
@@ -258,9 +254,9 @@ function PastEvents() {
   }
   return (
     <section id="events" className="sky-past" aria-labelledby="past-heading">
-      <h2 id="past-heading">Past events</h2>
+      <h2 id="past-heading">Recent events</h2>
       <div className="sky-spread">
-        <img className="event-view" loading="lazy" src={'/landing/' + events[active].image + '.webp'} alt={events[active].alt} />
+        <img className="event-view" key={events[active].image} loading="lazy" src={'/landing/' + events[active].image + '.webp'} alt={events[active].alt} />
         <div>
           {events.map((event, i) => (
             <div className="sky-event" key={event.image}>
@@ -270,7 +266,7 @@ function PastEvents() {
                   <span>{event.date}</span>{event.title}
                   <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
                     <path d="M1 10h18" />
-                    {(!expanded || active !== i) && <path d="M10 1v18" />}
+                    <path d="M10 1v18" />
                   </svg>
                 </button>
               </h3>
@@ -304,7 +300,7 @@ export default function Home() {
             srcSet="/landing/under-the-milky-way-small.webp 1280w, /landing/under-the-milky-way.webp 2400w"
             sizes="(orientation: portrait) 110svh, 100vw" alt="Four observers gathered around a telescope under the Milky Way"
             fetchPriority="high" />
-          <h1 id="sky-heading">Every civilization<br />looks up.</h1>
+          <h1 id="sky-heading"><span>Every civilization</span><br /><span>looks up.</span></h1>
           <div className="sky-intro">
             <p>We're an umbrella organisation of astronomy clubs across India.</p>
             <SpecularButton
@@ -342,9 +338,9 @@ export default function Home() {
             </figure>
             <div className="sky-copy">
               <h2 id="story-heading">A shared sky</h2>
-              <p>One club has a telescope. Another has someone who knows how to photograph a galaxy. What could they do together?</p>
-              <p>In June 2025, students formed the Indian Synergy of Astronomy and Astrophysics Clubs to bring those conversations beyond campus.</p>
-              <p>Today, clubs across IITs, IISERs, NITs and colleges share researcher talks, workshops, observing nights, resources and a newsletter.</p>
+              <p>Across India, campus astronomy clubs often work in isolation — organising talks, workshops and observing nights that rarely reach beyond their own gates. While established societies have telescopes and faculty guidance, newer clubs are still building from the ground up.</p>
+              <p>First proposed by Singularity at IISER Kolkata in June 2025 and formally founded that September, the Indian Synergy of Astronomy and Astrophysics Clubs is a student-led network built to bridge that gap and sustain collaboration across campuses.</p>
+              <p>Today, 69 member clubs pool resources, co-host researcher talks and competitions, run inter-institutional observing nights, and publish a shared newsletter — making astronomy more accessible to every curious student.</p>
               <a className="sky-link" href="/about">About ISAAC <Arrow /></a>
             </div>
           </section>

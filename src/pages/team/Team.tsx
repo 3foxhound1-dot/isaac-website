@@ -228,7 +228,7 @@ export default function Team() {
             <p className="team-intro">
               Student organisers, builders and editors coordinating ISAAC across astronomy clubs in India.
             </p>
-            <a className="team-contact-link" href="mailto:contact@isaac.space">
+            <a className="team-contact-link" href="mailto:isaac.astro.india@gmail.com">
               Contact the team <span aria-hidden="true">↗</span>
             </a>
           </div>

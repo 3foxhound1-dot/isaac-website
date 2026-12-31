@@ -19,9 +19,20 @@
   height: max(520px, calc(100svh - 176px));
   flex-shrink: 0;
   position: relative;
+  isolation: isolate;
   box-sizing: border-box;
   overflow: hidden;
   background: transparent;
+}
+.gallery-page-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 58% 66% at 50% 46%, rgba(171, 201, 236, 0.06), transparent 72%),
+    radial-gradient(ellipse 38% 52% at 16% 24%, rgba(171, 201, 236, 0.036), transparent 70%);
 }
 
 .gallery-skip {
@@ -37,7 +48,9 @@
 .gallery-forum {
   scroll-margin-top: 100px;
   text-align: center;
-  background: linear-gradient(transparent, #0c0d11 34%);
+  background:
+    radial-gradient(ellipse 54% 82% at 50% 85%, rgba(171, 201, 236, 0.052), transparent 70%),
+    linear-gradient(transparent, #0c0d11 34%);
   padding: clamp(54px, 7vw, 104px) 5.5%;
   color: #fffaf2;
 }
@@ -91,6 +104,12 @@
   letter-spacing: -.035em;
 }
 .gallery-heading div {display:flex; gap: clamp(14px, 3vw, 38px); flex-wrap: wrap}
+.gallery-heading > div:first-child { flex-direction: column; gap: 6px; }
+.gallery-count {
+  margin: 0;
+  font: 400 0.96rem/1.45 'D-Din', sans-serif;
+  color: rgba(255, 250, 242, 0.65);
+}
 .gallery-route-layout :is(.gallery-heading,.gallery-grid) button {
   cursor:pointer;
   background:none;
@@ -114,11 +133,16 @@
   display:grid;
   grid-template-columns:repeat(3,minmax(0,1fr));
   gap:32px 2%;
-  padding:0;
+  padding:0 0 24px;
   list-style:none;
 }
-.gallery-grid button {width:100%}
-.gallery-grid img {width:100%;aspect-ratio:1.5;object-fit:cover;margin-bottom:10px;display:block}
+.gallery-grid button { width:100%; display:flex; flex-direction:column; gap:4px; text-decoration:none; }
+.gallery-route-layout .gallery-grid button:hover { text-decoration:none; }
+.gallery-route-layout .gallery-grid button:hover .gallery-card-title { color:#fffaf2; text-decoration:underline; text-underline-offset:4px; }
+.gallery-grid img {width:100%;aspect-ratio:1.5;object-fit:cover;margin-bottom:6px;display:block;border-radius:2px}
+.gallery-card-title { font: 600 1.02rem/1.3 'D-Din-Bold', sans-serif; color: var(--page-accent); }
+.gallery-card-credit { font: 400 0.84rem/1.35 'D-Din', sans-serif; color: rgba(255, 250, 242, 0.82); }
+.gallery-card-desc { font: 400 0.84rem/1.45 'D-Din', sans-serif; color: rgba(255, 250, 242, 0.56); text-wrap: pretty; }
 @media(max-width:900px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.gallery-grid{grid-template-columns:1fr}}
 

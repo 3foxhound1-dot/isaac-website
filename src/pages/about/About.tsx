@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMediaViewer } from '../../components/media-viewer'
 import { useScrollReveal } from '../../hooks/useScrollReveal'
+import MissionTrajectory from './MissionTrajectory'
 import './About.css'
 
 const images = '/images/about/'
@@ -36,8 +37,8 @@ function MissionIntro() {
         width="2389" height="2389" fetchPriority="high" />
       <h1><span>ISAAC</span> Mission Log</h1>
       <div className="mission-prose">
-        <p>ISAAC began with a simple observation. Astronomy clubs across India often work in isolation. A club might organise a talk, run a workshop or spend a night at the telescope without anyone at the next campus hearing about it.</p>
-        <p>Access to resources varies just as much. Some clubs have telescopes, faculty guidance and years of experience to draw on. Others are still figuring out how to hold their first observing night.</p>
+        <p>ISAAC began with a simple observation. Astronomy clubs across India are active and enthusiastic, yet they often operate in isolation. Talks, workshops and observing sessions are organised regularly, but they rarely reach beyond an individual campus.</p>
+        <p>Access to resources varies just as sharply. Some clubs draw on telescopes, faculty guidance and senior mentorship, while others are still building themselves from the ground up — not for lack of interest, but because no shared platform connects them.</p>
         <p className="mission-answer">ISAAC was formed in response to this gap.</p>
       </div>
       <a className="mission-voyager" href="https://science.nasa.gov/mission/voyager/golden-record-cover/" target="_blank" rel="noopener noreferrer">
@@ -51,28 +52,31 @@ function MissionIntro() {
 
 function MissionHistory() {
   const { openImage } = useMediaViewer()
-  const painting = images + 'orrery.webp'
-  const title = 'A Philosopher Lecturing on the Orrery'
+  const painting = images + 'starry-night-rhone.webp'
+  const title = 'Starry Night Over the Rhône'
   return (
     <section className="mission-history reveal" aria-labelledby="history-title">
       <div className="mission-journal">
         <h2 id="history-title">First entries</h2>
-        <p>Students run the Indian Synergy of Astronomy and Astrophysics Clubs. Here’s how the first clubs found each other and what they did together.</p>
+        <p>On 25 June 2025, Singularity at IISER Kolkata invited astronomy clubs across India to form a network. In August, we met online and formed our first core committee.</p>
         <dl>
-          <dt><time dateTime="2025-06-25">25 June 2025</time></dt>
-          <dd>Singularity, the astronomy club at IISER Kolkata, invited clubs across India to join the network.</dd>
-          <dt><time dateTime="2025-11-16">16 November 2025</time></dt>
-          <dd>Students joined Prof. Dhruba Saikia online for <cite>Black Holes in Our Universe</cite>.</dd>
-          <dt><time dateTime="2026-04">April 2026</time></dt>
-          <dd>Our first newsletter, <cite>Echoes in the Void</cite>, brought writing from different campuses into one issue. That month we also joined Antariksh for a Messier Marathon livestream.</dd>
+          <dt><time dateTime="2025-09-07">7 September 2025</time></dt>
+          <dd>Our network became ISAAC, the Indian Synergy of Astronomy and Astrophysics Clubs.</dd>
+          <dt><time dateTime="2025-11">November 2025</time></dt>
+          <dd>We hosted our first talk, <cite>Black Holes in Our Universe</cite>. Nine days later, we had 50 member clubs.</dd>
+          <dt><time dateTime="2026-03">March</time><time dateTime="2026-04">–April 2026</time></dt>
+          <dd>We met in person for the first time at IUCAA, Pune, on 5 March. In April, we published the first issue of <cite>Echoes in the Void</cite>.</dd>
         </dl>
-        <a className="mission-link" href="/home#events">Explore past events</a>
+        <a className="mission-link" href="/events#recent-events">Explore recent events</a>
       </div>
       <figure>
-        <button type="button" className="mission-art" onClick={() => openImage(painting, title)} aria-label="Enlarge the orrery painting">
-          <img src={painting} width="1480" height="1038" alt="A group gathered in the light of a model solar system" loading="lazy" />
+        <button type="button" className="mission-art" onClick={() => openImage(painting, title)} aria-label="Enlarge Starry Night Over the Rhône painting">
+          <img src={painting} width="1600" height="1236" alt="Vincent van Gogh’s painting of gas lamps and stars reflecting across the Rhône river at Arles" loading="lazy" />
         </button>
-        <figcaption><cite>{title}</cite><br />Joseph Wright of Derby, c. 1766</figcaption>
+        <figcaption>
+          <cite>{title}</cite><br />Vincent van Gogh, 1888 · Public Domain via Wikimedia Commons
+          <span className="mission-art-note">Painted along the bank at Arles beneath the Big Dipper and gas-lit reflections on the river — a quiet reminder that looking up together predates any observatory.</span>
+        </figcaption>
       </figure>
     </section>
   )
@@ -114,6 +118,7 @@ export default function About() {
     <main ref={page} className="mission-log">
       <MissionIntro />
       <MissionHistory />
+      <MissionTrajectory />
       <ObservationLog />
       <section className="mission-invite reveal" aria-labelledby="join-title">
         <div>

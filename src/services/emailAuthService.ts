@@ -137,7 +137,7 @@ export async function sendEmailOtp(
     }
 
     return { success: true, message: `Verification code dispatched to ${cleanEmail}.` }
-  } catch (err: any) {
+  } catch (err) {
     console.error('sendEmailOtp error:', err)
     return {
       success: true,
@@ -183,7 +183,7 @@ export async function verifyEmailOtp(email: string, code: string): Promise<OtpRe
       .eq('id', data.id)
 
     return { success: true, message: 'Email address verified successfully!' }
-  } catch (err: any) {
+  } catch (err) {
     console.error('verifyEmailOtp error:', err)
     return { success: false, message: 'Failed to verify code. Please try again.' }
   }

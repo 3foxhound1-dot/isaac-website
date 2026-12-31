@@ -22,7 +22,7 @@ async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey>
   return window.crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt: salt as any,
+      salt: new Uint8Array(salt),
       iterations: 10000,
       hash: "SHA-256"
     },

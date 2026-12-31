@@ -1,0 +1,89 @@
+.minimal-viewer-overlay:has(.focus-lens) { background: rgb(5 7 10 / 96%); }
+.focus-lens {
+  margin: 0;
+  color: #fffaf2;
+  font: 400 1.06rem/1.3 'D-Din', sans-serif;
+  text-align: center;
+  max-width: 92vw;
+}
+.focus-lens button {
+  display: grid;
+  justify-items: center;
+  border: 0;
+  padding: 0;
+  margin: auto;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: zoom-in;
+}
+.focus-lens button:focus-visible, .minimal-viewer-close-btn:focus-visible {
+  outline: 2px solid var(--page-accent, #aacbf5);
+  outline-offset: 4px;
+}
+.focus-lens button[aria-pressed=true] { cursor: zoom-out; }
+.focus-lens-frame {
+  --lens-x: 50%;
+  --lens-y: 50%;
+  --radius: clamp(65px, 14vmin, 138px);
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 3px;
+  box-shadow: 0 20px 65px #0009;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.focus-lens .minimal-viewer-img {
+  max-height: calc(100dvh - 180px);
+  box-shadow: none;
+  border-radius: 0;
+}
+.focus-lens button[aria-pressed=true] .focus-lens-frame { touch-action: pinch-zoom; cursor: crosshair; }
+.focus-lens-glass, .focus-lens-frame::after {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.focus-lens-glass { clip-path: circle(var(--radius) at var(--lens-x) var(--lens-y)); }
+.focus-lens-glass img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: var(--lens-x) var(--lens-y);
+  transform: scale(2);
+}
+.focus-lens-frame::after {
+  content: '';
+  inset: var(--lens-y) auto auto var(--lens-x);
+  translate: -50% -50%;
+  width: calc(2 * var(--radius));
+  aspect-ratio: 1;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 100vmax #03060b40, 0 4px 18px #0007;
+}
+.focus-lens [aria-pressed=true] .focus-lens-glass { opacity: 1; }
+.focus-lens [aria-pressed=true] .focus-lens-frame::after { opacity: 1; }
+.focus-lens-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 6px;
+  color: var(--page-accent, #aacbf5);
+  cursor: pointer;
+}
+.focus-lens figcaption { max-width: 62ch; margin: auto; text-wrap: balance; color: #e1e5ee; }
+@media (prefers-reduced-motion: no-preference) {
+  .focus-lens-glass, .focus-lens-frame::after { transition: opacity .16s ease; }
+  .focus-lens-glass img { transition: transform .24s cubic-bezier(.22, 1, .36, 1); }
+  .focus-lens [aria-pressed=false] .focus-lens-glass img { transform: scale(1.2); }
+}
+@media (max-height: 500px) {
+  .focus-lens { font-size: .9rem; }
+  .focus-lens .minimal-viewer-img { max-width: 78vw; max-height: calc(100dvh - 110px); }
+  .focus-lens-action { margin: 0; }
+}
