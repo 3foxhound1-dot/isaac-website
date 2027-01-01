@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useMediaViewer } from '../../components/media-viewer'
 import { useScrollReveal } from '../../hooks/useScrollReveal'
 import MissionTrajectory from './MissionTrajectory'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './About.css'
 
 const images = '/images/about/'
@@ -135,6 +136,7 @@ export default function About() {
           <figcaption><cite>The Observatory at Delhi</cite> by Thomas and William Daniell, 1808</figcaption>
         </figure>
       </section>
+      <PageQuote id="about" className="mission-quote" />
     </main>
   )
 }

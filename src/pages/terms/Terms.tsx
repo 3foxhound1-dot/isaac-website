@@ -103,5 +103,5 @@ const sections = [
 
 
 export default function Terms() {
-  return <PolicyPage title="Terms of service" sections={sections} related="/privacy" />
+  return <PolicyPage title="Terms of service" sections={sections} related="/privacy" quote="terms" />
 }

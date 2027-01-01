@@ -3,6 +3,7 @@ import CookieConsent from '../../components/cookie-consent/CookieConsent'
 import { clubRegistrationUrl } from '../../forms'
 import ClubMap from './ClubMap'
 import { onMap, useDirectory, type Club } from './directory'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './Clubs.css'
 
 function parentInstitute(name: string) {
@@ -282,6 +283,7 @@ export default function Clubs() {
           </nav>
         </section>
       </div>
+      <PageQuote id="clubs" className="directory-quote" />
       <CookieConsent />
     </main>
   )

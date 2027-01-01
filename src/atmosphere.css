@@ -56,3 +56,65 @@
     display: none !important;
   }
 }
+
+/* Posterised atlas plates. Keep each wash local to the section with open space. */
+:where(.mission-intro, .mission-history, .mission-observation, .mission-invite, .publications #newsletter, .gallery-forum, .directory-end,
+  .isaac-team, .isaac-faq, .isaac-policy, .login-page-container, .not-found-route-layout,
+  .profile-route-layout, .club-profile-route-layout, .onboarding-route-layout,
+  .dashboard-route-layout) {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(.mission-intro, .mission-history, .mission-observation, .mission-invite, .publications #newsletter, .gallery-forum, .directory-end,
+  .isaac-team, .isaac-faq, .isaac-policy, .login-page-container, .not-found-route-layout,
+  .profile-route-layout, .club-profile-route-layout, .onboarding-route-layout,
+  .dashboard-route-layout)::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  width: min(82%, 1140px);
+  height: min(100%, clamp(480px, 64vw, 920px));
+  background: var(--plate) center / cover no-repeat;
+  opacity: var(--plate-opacity, .21);
+  mask-image: radial-gradient(ellipse 55% 50%, black 20%, transparent 100%);
+  right: 0;
+}
+
+.mission-intro { --plate: url('/landing/ink-hemisphere.webp'); --plate-opacity: .17; }
+.mission-history { --plate: url('/landing/ink-sufi.webp'); --plate-opacity: .29; }
+.mission-observation { --plate: url('/landing/ink-brahe.webp'); }
+.mission-invite { --plate: url('/landing/ink-atlas.webp'); --plate-opacity: .25; }
+.directory-end, .club-profile-route-layout { --plate: url('/landing/ink-atlas.webp'); --plate-opacity: .26; }
+.publications #newsletter { --plate: url('/landing/ink-orbits.webp'); --plate-opacity: .16; }
+.gallery-forum { --plate: url('/landing/ink-hemisphere.webp'); }
+.isaac-team { --plate: url('/landing/ink-gemini.webp'); --plate-opacity: .28; }
+.isaac-faq { --plate: url('/landing/ink-bear.webp'); --plate-opacity: .30; }
+.privacy-route-layout { --plate: url('/landing/ink-brahe.webp'); }
+.terms-route-layout { --plate: url('/landing/ink-ptolemy.webp'); }
+.isaac-policy { --plate-opacity: .15; }
+.login-page-container, .profile-route-layout, .onboarding-route-layout {
+  --plate: url('/landing/ink-cassiopeia.webp');
+  --plate-opacity: .18;
+}
+.dashboard-route-layout, .not-found-route-layout {
+  --plate: url('/landing/ink-atlas.webp');
+  --plate-opacity: .15;
+}
+
+:is(.mission-intro, .mission-observation, .mission-invite, .isaac-faq, .isaac-policy)::after {
+  left: 0;
+  right: auto;
+}
+.mission-intro::after { z-index: -2; }
+.gallery-forum::after { width: 100%; background-position: center 35%; }
+@media (max-width: 800px) {
+  :is(.isaac-team, .isaac-faq, .isaac-policy, .mission-log > *, .directory-end,
+    .publications #newsletter, .login-page-container)::after {
+    width: 100%;
+  }
+  .directory-end::after { top: auto; bottom: 0; }
+  .login-page-container::after { top: auto; bottom: 0; }
+}

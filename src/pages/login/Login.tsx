@@ -5,6 +5,7 @@ import { sendEmailOtp, verifyEmailOtp } from '../../services/emailAuthService'
 import CodeSlots, { type CodeSlotsStatus } from '../../components/code-slots/CodeSlots'
 import Toast from '../../components/toast/Toast'
 import './Login.css'
+import PageQuote from '../../components/page-quote/PageQuote'
 import { clubRegistrationUrl } from '../../forms'
 import type { Tables } from '../../types/database.types'
 import { readPasskeys } from '../../utils/passkeys'
@@ -851,6 +852,7 @@ export default function Login({ search }: LoginProps = {}) {
   const isClubMode = currentRoll === 'club'
 
   return (
+    <>
     <main className="login-page-container">
       <figure className="login-landscape">
         <picture>
@@ -1316,5 +1318,7 @@ export default function Login({ search }: LoginProps = {}) {
         />
       )}
     </main>
+    <PageQuote id="login" band surface="ink" />
+    </>
   )
 }

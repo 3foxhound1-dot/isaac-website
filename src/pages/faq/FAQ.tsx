@@ -1,4 +1,5 @@
 import { clubRegistrationUrl, photographyForumUrl } from '../../forms'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './FAQ.css'
 
 const questions = [
@@ -47,6 +48,7 @@ export default function FAQ() {
         ))}
         <p>Still have a question? <a href="mailto:isaac.astro.india@gmail.com">Email ISAAC</a></p>
       </section>
+      <PageQuote id="faq" className="faq-quote" accent="#abc9ec" />
     </main>
   )
 }

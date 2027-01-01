@@ -1,3 +1,5 @@
+import PageQuote from './page-quote/PageQuote'
+import type { PageQuoteId } from './page-quote/quotes'
 import './PolicyPage.css'
 
 interface PolicySection {
@@ -10,10 +12,11 @@ function anchor(title: string) {
   return title.replaceAll(' ', '-').toLowerCase()
 }
 
-export default function PolicyPage({ title, sections, related }: {
+export default function PolicyPage({ title, sections, related, quote }: {
   title: string
   sections: PolicySection[]
   related: '/privacy' | '/terms'
+  quote?: PageQuoteId
 }) {
   return (
     <main className="isaac-policy">
@@ -43,6 +46,7 @@ export default function PolicyPage({ title, sections, related }: {
         ))}
         <a href={related}>{related === '/terms' ? 'Terms of service' : 'Privacy policy'} <span aria-hidden="true">→</span></a>
       </div>
+      {quote && <PageQuote id={quote} className="policy-quote" />}
     </main>
   )
 }

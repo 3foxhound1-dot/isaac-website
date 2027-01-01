@@ -1,0 +1,267 @@
+/* Matches the Carl Sagan quote on Home (src/pages/home/Home.css .sky-quote). */
+
+.page-quote-band {
+  width: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 2;
+}
+
+.page-quote-band[data-surface='ink'] {
+  background: #0b0e0f;
+}
+
+.page-quote-band[data-surface='deep'] {
+  background: #0c0d11;
+}
+
+.page-quote-measure {
+  width: min(89%, 1310px);
+  margin-inline: auto;
+  box-sizing: border-box;
+}
+
+.page-quote {
+  --quote-color: var(--quote-accent, var(--page-accent, #f6d7a2));
+  --quote-rule: color-mix(in srgb, var(--quote-color) 22%, transparent);
+  margin: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: clamp(68px, 12vw, 116px) minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto 1fr;
+  align-items: center;
+  gap: 0 clamp(14px, 3vw, 30px);
+  border-top: 1px solid var(--quote-rule);
+  padding-block: clamp(32px, 5.5vw, 60px);
+  color: #fff8e9;
+  font-family: 'D-Din', sans-serif;
+  text-align: left;
+}
+
+.page-quote *,
+.page-quote *::before,
+.page-quote *::after {
+  box-sizing: border-box;
+}
+
+.page-quote img {
+  display: block;
+  width: 100%;
+  height: auto;
+  grid-row: 1 / 5;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: var(--quote-pos, 50% 24%);
+  background: transparent;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 30% 62%, transparent),
+    linear-gradient(to bottom, transparent, #000 25% 64%, transparent),
+    radial-gradient(ellipse 56% 60% at center, #000 50%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 30% 62%, transparent),
+    linear-gradient(to bottom, transparent, #000 25% 64%, transparent),
+    radial-gradient(ellipse 56% 60% at center, #000 50%, transparent);
+  mask-composite: intersect;
+}
+
+.page-quote blockquote {
+  grid-row: 2;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: #fff8e9;
+  font: italic clamp(1rem, 0.9rem + 0.65vw, 1.38rem)/1.42 Georgia, serif;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.page-quote--long blockquote {
+  font-size: clamp(0.95rem, 0.88rem + 0.4vw, 1.18rem);
+  line-height: 1.52;
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.page-quote figcaption {
+  grid-row: 3;
+  min-width: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  color: var(--quote-color);
+  font: 400 0.85rem/1.38 'D-Din', sans-serif;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.page-quote a {
+  color: inherit;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1px;
+  padding-bottom: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.page-quote a:is(:hover, :focus-visible) {
+  background-size: 100% 1px;
+}
+
+.page-quote a:focus-visible {
+  outline: 2px solid var(--quote-color);
+  outline-offset: 4px;
+}
+
+.page-quote-credit {
+  display: block;
+  margin-top: 4px;
+  color: #b7b5ae;
+  font: 400 0.78rem/1.35 'D-Din', sans-serif;
+}
+
+/* Override page-level link/figure rules that carry higher specificity. */
+.mission-log .page-quote,
+.isaac-team .page-quote,
+.isaac-faq .page-quote,
+.isaac-policy .page-quote,
+.club-directory .page-quote,
+.event-archive .page-quote,
+.publications .page-quote {
+  margin: 0;
+}
+
+.mission-log .page-quote figcaption,
+.club-directory .page-quote figcaption,
+.isaac-faq .page-quote figcaption,
+.isaac-policy .page-quote figcaption {
+  margin-top: 10px;
+  min-height: 0;
+  color: var(--quote-color);
+  font: 400 0.85rem/1.38 'D-Din', sans-serif;
+}
+
+.mission-log .page-quote img,
+.club-directory .page-quote img,
+.event-archive .page-quote img,
+.publications .page-quote img,
+.isaac-faq .page-quote img,
+.isaac-team .page-quote img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: var(--quote-pos, 50% 24%);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 30% 62%, transparent),
+    linear-gradient(to bottom, transparent, #000 25% 64%, transparent),
+    radial-gradient(ellipse 56% 60% at center, #000 50%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 30% 62%, transparent),
+    linear-gradient(to bottom, transparent, #000 25% 64%, transparent),
+    radial-gradient(ellipse 56% 60% at center, #000 50%, transparent);
+  mask-composite: intersect;
+}
+
+.mission-log .page-quote a,
+.club-directory .page-quote a,
+.event-archive .page-quote a,
+.publications .page-quote a,
+.isaac-faq .page-quote a,
+.isaac-policy .page-quote a,
+.isaac-team .page-quote a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Page-specific container placement */
+.mission-log .mission-quote {
+  width: var(--measure);
+  margin-inline: auto;
+}
+
+.club-directory .directory-quote {
+  width: min(89%, 1400px);
+  margin-inline: auto;
+}
+
+.club-directory:has(.cookie-consent-bar) .directory-quote {
+  padding-bottom: clamp(24px, 4vw, 40px);
+}
+
+.club-directory .cookie-consent-bar {
+  margin-bottom: 24px;
+}
+
+.event-archive .programme-index {
+  padding-bottom: clamp(28px, 3vw, 44px);
+}
+
+.event-archive .programme-quote {
+  width: min(89%, 1340px);
+  margin-inline: auto;
+}
+
+.publications .publications-quote {
+  width: min(88%, 1310px);
+  margin-inline: auto;
+}
+
+.isaac-team .team-quote {
+  margin-top: clamp(44px, 4.6vw, 64px);
+  padding-bottom: 0;
+}
+
+.isaac-team:has(.team-quote) {
+  padding-bottom: clamp(40px, 5.5vw, 60px);
+}
+
+.isaac-faq .faq-quote,
+.isaac-policy .policy-quote {
+  grid-column: 1 / -1;
+  margin-top: clamp(44px, 5vw, 72px);
+  padding-bottom: 0;
+}
+
+.isaac-faq:has(.faq-quote),
+.isaac-policy:has(.policy-quote) {
+  padding-bottom: clamp(32px, 5.5vw, 60px);
+}
+
+/* Flow long quotes around the left portrait on narrow screens to keep lines comfortable. */
+@media (max-width: 600px) {
+  .page-quote--long,
+  :is(.mission-log, .club-directory, .event-archive, .publications, .isaac-faq, .isaac-team, .isaac-policy) .page-quote--long {
+    display: flow-root;
+  }
+
+  .page-quote--long img,
+  :is(.mission-log, .club-directory, .event-archive, .publications, .isaac-faq, .isaac-team, .isaac-policy) .page-quote--long img {
+    float: left;
+    width: 68px;
+    height: 68px;
+    margin: 0 12px 4px 0;
+  }
+
+  .page-quote--long blockquote {
+    font-size: clamp(0.92rem, 0.88rem + 0.32vw, 1.02rem);
+    line-height: 1.5;
+  }
+
+  .page-quote--long figcaption {
+    clear: left;
+    margin-top: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-quote a {
+    transition: none;
+  }
+}

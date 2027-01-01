@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { TEAM_BANDS, TEAM_CATEGORIES, type TeamArtwork, type TeamCategory } from './roster'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './Team.css'
 
 const DESKTOP_LAYOUT_QUERY = '(min-width: 1001px)'
@@ -284,6 +285,7 @@ export default function Team() {
           ))}
         </div>
       )}
+      <PageQuote id="team" className="team-quote" />
     </main>
   )
 }

@@ -3,7 +3,8 @@
   margin:auto;
   display:grid;
   grid-template-columns:minmax(0,32fr) minmax(0,60fr);
-  gap:8%;
+  column-gap:8%;
+  row-gap:0;
   padding:clamp(112px,10vw,160px) 0 84px;
   color:#d8dcdd;
   font:400 1rem/1.74 Montserrat,sans-serif;

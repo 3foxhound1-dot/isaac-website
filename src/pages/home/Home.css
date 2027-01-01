@@ -1,4 +1,4 @@
-/* Art and photographs stay in their original colours. Text sits over a separate shade. */
+/* Foreground art and photographs stay in their original colours. */
 .sky-home {
   --paper: #fff8e9;
   --gold: #f6d7a2;
@@ -159,6 +159,37 @@
   padding-block: clamp(58px, 7vw, 126px);
 }
 .sky-stories > section + section { border-top: 1px solid var(--rule); }
+
+/* Five ink tones from public-domain plates. Fade the edges into neighbouring spreads. */
+.sky-stories > :where(.sky-story, .weekly)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: center / cover no-repeat;
+  opacity: .36;
+  mask-image: radial-gradient(ellipse 50% 50%, #000 26%, transparent 100%);
+}
+/* Hevelius, Orion */
+.sky-home .sky-story::after {
+  inset: -12% -28% -10% 32%;
+  background-image: url('/landing/ink-orion.webp');
+  opacity: .24;
+}
+/* Trouvelot, Aurora Borealis */
+.sky-home .weekly::after {
+  inset: -15% 24% -12% -31%;
+  background-image: url('/landing/ink-aurora.webp');
+  opacity: .28;
+}
+@media (max-width: 800px) {
+  .sky-home .sky-stories > :where(.sky-story, .weekly)::after {
+    height: min(540px, 70%);
+    inset-block: -40px auto;
+    inset-inline: -18% -36%;
+  }
+  .sky-home .sky-stories > .weekly::after { inset-inline: -36% -18%; }
+}
 .sky-home .sky-story::before,
 .sky-home .weekly::before,
 .sky-home .sky-past::before {

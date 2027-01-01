@@ -10,7 +10,8 @@
   padding:clamp(120px,11vw,168px) 0 clamp(64px,10vw,146px);
   display:grid;
   grid-template-columns:minmax(0,39fr) minmax(0,54fr);
-  gap:7%;
+  column-gap:7%;
+  row-gap:0;
   color:#fffaf2;
   font:400 1rem/1.68 Montserrat,sans-serif;
 }

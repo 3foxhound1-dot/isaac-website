@@ -48,5 +48,5 @@ const sections = [
 ]
 
 export default function Privacy() {
-  return <PolicyPage title="Privacy policy" sections={sections} related="/terms" />
+  return <PolicyPage title="Privacy policy" sections={sections} related="/terms" quote="privacy" />
 }

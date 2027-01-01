@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMediaViewer } from '../../components/media-viewer'
 import { eventId, hasPoster, posterUrl, programmeDate, programmes, schedule, type Programme } from './programme'
 import RecentEvents from './RecentEvents'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './Events.css'
 
 function ProgrammeEntry({ event, showYear = false }: { event: Programme; showYear?: boolean }) {
@@ -195,6 +196,7 @@ export default function Events() {
           <a href="/login?role=club">Club sign in <span aria-hidden="true">→</span></a>
         </nav>
       </section>
+      <PageQuote id="events" className="programme-quote" />
     </main>
   )
 }

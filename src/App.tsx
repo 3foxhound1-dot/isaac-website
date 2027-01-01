@@ -17,6 +17,7 @@ import ErrorBoundary from './components/error-boundary/ErrorBoundary'
 import { usePerformanceTier } from './hooks/usePerformanceTier'
 import { MediaViewerProvider, useMediaViewer } from './components/media-viewer'
 import { LoadingProvider, AuroraSuspenseFallback } from './components/aurora-loader'
+import PageQuote from './components/page-quote/PageQuote'
 import './App.css'
 
 const Galaxy = lazy(() => import('./components/background/Galaxy'))
@@ -705,6 +706,7 @@ function App() {
                     <ErrorBoundary>
                       <ClubDashboard onSignOut={handleSignOut} />
                     </ErrorBoundary>
+                    <PageQuote id="dashboard" band />
                     <Footer />
                   </div>
                 )
@@ -725,6 +727,7 @@ function App() {
                     <ErrorBoundary>
                       <ClubDashboard onSignOut={handleSignOut} />
                     </ErrorBoundary>
+                    <PageQuote id="dashboard" band />
                     <Footer />
                   </div>
                 )
@@ -736,6 +739,7 @@ function App() {
                 return (
                   <div className="not-found-route-layout">
                     <NotFound />
+                    <PageQuote id="notFound" band />
                     <Footer />
                   </div>
                 )
@@ -744,6 +748,7 @@ function App() {
               return (
                 <div className="onboarding-route-layout">
                   <UserOnboarding onComplete={handleOnboardingComplete} />
+                  <PageQuote id="onboarding" band />
                   <Footer />
                 </div>
               )
@@ -765,6 +770,7 @@ function App() {
                       <UserDashboard onSignOut={handleSignOut} />
                     )}
                   </ErrorBoundary>
+                  <PageQuote id="dashboard" band />
                   <Footer />
                 </div>
               )
@@ -780,6 +786,7 @@ function App() {
                     <ErrorBoundary>
                       <ClubDashboard onSignOut={handleSignOut} />
                     </ErrorBoundary>
+                    <PageQuote id="dashboard" band />
                     <Footer />
                   </div>
                 )
@@ -787,6 +794,7 @@ function App() {
               return (
                 <div className="club-profile-route-layout">
                   <ClubProfile username={clubProfileUsername} />
+                  <PageQuote id="clubProfile" band />
                   <Footer />
                 </div>
               )
@@ -794,6 +802,7 @@ function App() {
             {profileUsername !== null && signedIn && (
               <div className="profile-route-layout">
                 <UserProfile username={profileUsername} onSignOut={handleSignOut} />
+                <PageQuote id="userProfile" band />
                 <Footer />
               </div>
             )}
@@ -819,6 +828,7 @@ function App() {
              clubProfileUsername === null && (
                <div className="not-found-route-layout">
                  <NotFound />
+                 <PageQuote id="notFound" band />
                  <Footer />
                </div>
              )}

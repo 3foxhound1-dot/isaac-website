@@ -1,16 +1,34 @@
 import React, { lazy, Suspense, useRef, useState } from 'react'
 import { useNearViewport } from '../../hooks/useNearViewport'
 import SpecularButton from '../specular-button/SpecularButton'
+import { PORTRAIT_CREDITS } from '../page-quote/quotes'
 import './footer.css'
+
 
 const Logo3D = lazy(() => import('../logo-3d/Logo3D'))
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const backgroundArt = [
+  ['Ursa Major · Book of Fixed Stars', 'Abd al-Rahman al-Sufi', 'https://commons.wikimedia.org/wiki/File:Al_Sufi_-_Book_of_Fixed_Stars_-_Ursa_Major_(The_Great_Bear)_-_Bodleian_Library_-_Marsh_144.jpg'],
+  ['The Tychonic system', 'Andreas Cellarius', 'https://commons.wikimedia.org/wiki/File:Cellarius_Harmonia_Macrocosmica_-_Planisphaerium_Braheum.jpg'],
+  ['Orion', 'Johannes Hevelius', 'https://commons.wikimedia.org/wiki/File:Johannes_Hevelius_--_Orion.jpg'],
+  ['Aurora Borealis', 'Étienne Léopold Trouvelot', 'https://commons.wikimedia.org/wiki/File:Trouvelot_-_Aurora_Borealis_-_1872.jpg'],
+  ['Cassiopeia · Urania’s Mirror', 'Sidney Hall', 'https://commons.wikimedia.org/wiki/File:Sidney_Hall_-_Urania%27s_Mirror_-_Cassiopeia_(image_right_side_up).jpg'],
+  ['Ursa Major · Urania’s Mirror', 'Sidney Hall', 'https://commons.wikimedia.org/wiki/File:Sidney_Hall_-_Urania%27s_Mirror_-_Ursa_Major.jpg'],
+  ['Gemini', 'Johann Elert Bode', 'https://commons.wikimedia.org/wiki/File:Gemini_(Uranographia_Bode).jpg'],
+  ['The Copernican system', 'Andreas Cellarius', 'https://commons.wikimedia.org/wiki/File:Cellarius_Harmonia_Macrocosmica_-_Scenographia_Systematis_Copernicani.jpg'],
+  ['The Ptolemaic system', 'Andreas Cellarius', 'https://commons.wikimedia.org/wiki/File:Cellarius_Harmonia_Macrocosmica_-_Hypothesis_Ptolemaica.jpg'],
+  ['Flammarion woodcut', 'Unknown artist, published in Camille Flammarion’s L’Atmosphère', 'https://commons.wikimedia.org/wiki/File:FlammarionWoodcut.jpg'],
+  ['Northern celestial hemisphere', 'Johannes Hevelius', 'https://commons.wikimedia.org/wiki/File:Johannes_Hevelius_-_Prodromus_Astronomia_-_Volume_III_%22Firmamentum_Sobiescianum,_sive_uranographia%22_-_Tavola_Emisfero_Boreale.jpg'],
+  ['A Celestial Atlas · Plate 1', 'Alexander Jamieson', 'https://commons.wikimedia.org/wiki/File:Alexander_Jamieson_Celestial_Atlas-Plate_1.jpg'],
+]
 
 export default function Footer() {
   const currentYear = new Date().getFullYear()
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
   const [message, setMessage] = useState('')
+  const credits = useRef<HTMLDialogElement>(null)
   const logoSlot = useRef<HTMLDivElement>(null)
   const nearFooter = useNearViewport(logoSlot, 240)
 
@@ -211,6 +229,10 @@ export default function Footer() {
                 <a href="/privacy" className="footer-legal-link">Privacy</a>
                 <span className="footer-legal-dot">•</span>
                 <a href="/terms" className="footer-legal-link">Terms</a>
+                <span className="footer-legal-dot">•</span>
+                <button type="button" className="footer-legal-link" aria-haspopup="dialog" onClick={() => credits.current?.showModal()}>
+                  Artwork credits
+                </button>
               </div>
               <span className="footer-copyright">&copy; {currentYear} ISAAC</span>
               <span className="footer-credit">Indian Synergy of Astronomy &amp; Astrophysics Clubs</span>
@@ -220,6 +242,38 @@ export default function Footer() {
 
         {/* Full Form Editorial Typography Banner */}
         <div className="footer-fullform-wrap">
+          <dialog
+            ref={credits}
+            className="footer-art"
+            aria-labelledby="art-title"
+            onClick={event => {
+              if (event.target === event.currentTarget) event.currentTarget.close()
+            }}
+          >
+            <div className="footer-art-heading">
+              <h2 id="art-title">Artwork credits</h2>
+              <form method="dialog"><button aria-label="Close artwork credits">×</button></form>
+            </div>
+            <p>Our backgrounds use cropped, posterised and tinted versions of public-domain works from Wikimedia Commons.</p>
+            <ul>
+              {backgroundArt.map(([title, artist, source]) => (
+                <li key={source}>
+                  <a href={source} target="_blank" rel="noopener noreferrer">{title}</a>
+                  {artist}
+                </li>
+              ))}
+            </ul>
+            <h3>Quote portraits</h3>
+            <p className="footer-art-note">Portraits beside page quotes are cropped to 2:3 vertical framing and converted to balanced neutral grayscale to match the home page portrait.</p>
+            <ul>
+              {PORTRAIT_CREDITS.map(({ author, creditLine, sourceUrl }) => (
+                <li key={author}>
+                  <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{author}</a>
+                  {creditLine}
+                </li>
+              ))}
+            </ul>
+          </dialog>
           <div className="footer-fullform-text" aria-label="Indian Synergy of Astronomy & Astrophysics Clubs">
             <span className="footer-word">Indian</span>
             <span className="footer-word">Synergy</span>

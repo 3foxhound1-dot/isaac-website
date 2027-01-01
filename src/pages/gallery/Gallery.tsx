@@ -4,6 +4,7 @@ import { useMediaViewer } from '../../components/media-viewer'
 import { photographyForumUrl } from '../../forms'
 import { photographs } from './photographs'
 import './Gallery.css'
+import PageQuote from '../../components/page-quote/PageQuote'
 
 const tiles: DriftWallItem[] = photographs.map(({ name, title, credit, thumb }) => ({
   image: thumb ?? `/images/gallery/${name}-thumb.webp`,
@@ -118,6 +119,7 @@ export default function Gallery() {
           Join the ISAAC Astrophotography Forum <span aria-hidden="true">↗</span>
         </a>
       </section>
+      <PageQuote id="gallery" band surface="deep" />
     </main>
   )
 }

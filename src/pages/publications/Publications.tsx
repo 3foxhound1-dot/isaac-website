@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import CookieConsent from '../../components/cookie-consent/CookieConsent'
+import PageQuote from '../../components/page-quote/PageQuote'
 import './Publications.css'
 
 type Issue = {
@@ -196,6 +197,7 @@ export default function Publications() {
           </a>
         </div>
       </section>
+      <PageQuote id="publications" className="publications-quote" />
       {reading && <NewsletterReader issue={issue} onClose={() => setReading(false)} />}
     </main>
   )
