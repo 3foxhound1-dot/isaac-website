@@ -6,7 +6,7 @@ Use the current homepage, Mission Log, Events and Sign in as visual references. 
 
 | Element | Current treatment |
 | --- | --- |
-| Background | Near-black ink `#0b0e0f` on editorial pages, `#0c0d11` on Home. Let the photographs provide most of the colour. Fade cropped, five-tone astronomy plates into negative space at under 50% opacity. Use the ink WebPs in public/landing and keep the artwork credits dialog beside Terms in sync. Keep the Clubs map and Events archive clear of plates. Place the atlas behind the Clubs invitation and the Copernican system at 16% behind the newsletter. |
+| Background | Near-black ink `#0b0e0f` on editorial pages, `#0c0d11` on Home. Let the photographs provide most of the colour. Fade cropped, five-tone astronomy plates into negative space at under 50% opacity. Use the ink WebPs in public/landing and keep the artwork credits dialog beside Terms in sync. Keep the Clubs map and Events archive clear of plates. Place the atlas behind the Clubs invitation and the Copernican system at roughly 17% behind the newsletter. |
 | Type and rules | Ivory `#fffaf2` or `#fff8e9`, soft grey captions and thin separators. Limit page accents to gold `#f6d7a2` (Home, Voyager), pastel blue `#abc9ec` (Events, Gallery, Sign in) and muted teal `#a5d1ca` (Clubs, Publications). Use `--page-accent` from `src/App.css`. |
 | Display | Local Zen Dots for the navigation and major titles. Give long headings room to wrap. Use sentence case for ordinary headings and actions. |
 | Reading | Montserrat for editorial paragraphs and forms, D-Din for home copy and compact metadata. Use Allura sparingly for a short handwritten accent such as “A shared sky”. |

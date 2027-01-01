@@ -78,7 +78,7 @@
   width: min(82%, 1140px);
   height: min(100%, clamp(480px, 64vw, 920px));
   background: var(--plate) center / cover no-repeat;
-  opacity: var(--plate-opacity, .21);
+  opacity: calc(var(--plate-opacity, .21) * 1.08);
   mask-image: radial-gradient(ellipse 55% 50%, black 20%, transparent 100%);
   right: 0;
 }

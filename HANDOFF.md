@@ -2,7 +2,7 @@
 
 **Active edit** — Free
 
-**Last change** — 2027-01-01 · Removed homepage Recent events artwork in Home.css. Build, diff and browser checks at 1440, 773, 390 and 320px passed.
+**Last change** — 2027-01-01 · Raised astronomy background artwork opacity by 8% across the shared plates, Home and footer. Build, diff and computed opacity checks on six routes at 1440, 773, 390 and 320px passed.
 
 **Next** — Review [Publications](http://127.0.0.1:4174/publications), [Recent events](http://127.0.0.1:4174/events#recent-events), site motion and [Clubs](http://127.0.0.1:4174/clubs). Missing marks for Ad Astra at BITS Hyderabad, Ethiraj, SPIT and Loyola use initials. Review the [About timeline](http://127.0.0.1:4174/about#timeline) with horizontal scrolling on smaller screens. Pending Team details include Sonalika’s institute, Shravan’s role and club, and open Outreach and Newsletter slots. Owner review of the hero credit wording (`Celestials` vs `Celestial`), the `Aniruddh` spelling (watermark says `ANIRUDDH_` while filename says `annirudh`), `@dariusdalal` Instagram URL if wanted, and the short factual captions for the 7 new APOW photos, alongside the existing review items ([Past events](http://127.0.0.1:4174/home#events), [Gallery](http://127.0.0.1:4174/gallery), [Events](http://127.0.0.1:4174/events), [club sign-in](http://127.0.0.1:4174/login?role=club)). No upcoming dates supplied.
 

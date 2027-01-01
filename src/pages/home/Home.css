@@ -174,13 +174,13 @@
 .sky-home .sky-story::after {
   inset: -12% -28% -10% 32%;
   background-image: url('/landing/ink-orion.webp');
-  opacity: .24;
+  opacity: .2592;
 }
 /* Trouvelot, Aurora Borealis */
 .sky-home .weekly::after {
   inset: -15% 24% -12% -31%;
   background-image: url('/landing/ink-aurora.webp');
-  opacity: .28;
+  opacity: .3024;
 }
 @media (max-width: 800px) {
   .sky-home .sky-stories > :where(.sky-story, .weekly)::after {
